@@ -42,7 +42,14 @@ export function calculateProfile(profile) {
   if (profile.mode !== 'maintain' && (goalBmi < 18.5 || goalBmi > 30)) {
     warnings.push('Goal forecasting supports goal BMI 18.5-30 only. Logging remains available.')
   }
-  return { bmr, maintenance, target, proteinTarget, warnings }
+  return {
+    bmr, maintenance, target, proteinTarget, warnings,
+    inputs: {
+      age, height, weight, sex: profile.sex, activity: profile.activity, activityFactor: activity.factor,
+      mode: profile.mode, pace: profile.pace, goalWeight: goal,
+      calorieOverride: profile.calorieOverride ?? '', proteinOverride: profile.proteinOverride ?? '',
+    },
+  }
 }
 
 export function nutrition(meal) {

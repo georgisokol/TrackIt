@@ -43,7 +43,7 @@ Firebase emulator tests need Java 21+ on **PATH**, not just `JAVA_HOME`. On macO
 ```sh
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export PATH="$JAVA_HOME/bin:$PATH"
-npx playwright install chromium
+npx playwright install chromium webkit
 npx firebase emulators:exec --project demo-biteday --only auth,firestore \
   'npm run test:rules && npm run test:e2e'
 ```

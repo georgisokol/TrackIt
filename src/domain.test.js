@@ -61,10 +61,11 @@ describe('local dates and preserved targets', () => {
   })
   it('resolves backdated targets from the applicable revision, not the latest goal', () => {
     const revisions = [
-      { effectiveDate: '2026-12-01', createdAt: 1, calculation: { target: 2200 } },
-      { effectiveDate: '2026-12-04', createdAt: 2, calculation: { target: 2000 } },
+      { effectiveDate: '2026-12-01', createdAt: 1, calculation: calculateProfile({ ...profile, calorieOverride: 2200 }) },
+      { effectiveDate: '2026-12-04', createdAt: 2, calculation: calculateProfile({ ...profile, weight: 78, calorieOverride: 2000 }) },
     ]
     expect(targetForDate(revisions, '2026-12-03').target).toBe(2200)
+    expect(targetForDate(revisions, '2026-12-03').inputs.weight).toBe(80)
     expect(targetForDate(revisions, '2026-11-30')).toBeNull()
   })
 })
