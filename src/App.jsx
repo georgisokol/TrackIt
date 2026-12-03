@@ -166,6 +166,9 @@ export default function App() {
     const install = event => { event.preventDefault(); setInstallPrompt(event) }
     const pwaUpdate = () => setUpdateReady(true)
     const pwaError = event => setUiError(event.detail)
+    const preventZoom = event => event.preventDefault()
+    document.addEventListener('gesturestart', preventZoom, { passive: false })
+    document.addEventListener('gesturechange', preventZoom, { passive: false })
     const timer = setInterval(update, 30000)
     window.addEventListener('focus', update)
     window.addEventListener('hashchange', route)
@@ -179,6 +182,8 @@ export default function App() {
       window.removeEventListener('beforeinstallprompt', install)
       window.removeEventListener('biteday-update', pwaUpdate)
       window.removeEventListener('biteday-pwa-error', pwaError)
+      document.removeEventListener('gesturestart', preventZoom)
+      document.removeEventListener('gesturechange', preventZoom)
     }
   }, [])
   const navigate = page => { window.location.hash = page; setTab(page); window.scrollTo(0, 0) }

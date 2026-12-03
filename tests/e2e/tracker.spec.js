@@ -22,6 +22,36 @@ async function onboard(page) {
   await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
 }
 
+test('pinch zoom is blocked while phone scrolling and meal logging still work', async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile, 'Phone gestures')
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Continue as guest', exact: true })).toBeVisible()
+  const gesturesCanceled = await page.evaluate(() => ['gesturestart', 'gesturechange'].every(type => {
+    const event = new Event(type, { cancelable: true, bubbles: true })
+    document.dispatchEvent(event)
+    return event.defaultPrevented
+  }))
+  expect(gesturesCanceled).toBe(true)
+  await onboard(page)
+  await page.getByRole('button', { name: /Breakfast Start something good/ }).click()
+  const list = page.locator('.meal-list')
+  await expect(list).toBeVisible()
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page)
+    const box = await list.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await session.send('Input.synthesizePinchGesture', { x, y, scaleFactor: 2, gestureSourceType: 'touch' })
+    expect(await page.evaluate(() => window.visualViewport.scale)).toBeCloseTo(1)
+    await session.send('Input.synthesizeScrollGesture', { x, y, yDistance: -150, gestureSourceType: 'touch' })
+    expect(await list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    await session.detach()
+  }
+  await page.getByRole('button', { name: /^Boiled egg plate/ }).click()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await expect(page.getByRole('button', { name: /Boiled egg plate breakfast/ })).toBeVisible()
+})
+
 test('phone setup has short screens, readable controls, and reachable daily actions', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Phone viewport checks')
   const originalSize = page.viewportSize()

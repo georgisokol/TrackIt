@@ -6,6 +6,7 @@ A mobile-first calorie and protein PWA built with React, Vite, Firebase Auth, an
 
 - Google login, explicit guest access, and safe guest-to-Google account linking.
 - Short Body / Activity / Goal setup, tap-friendly activity choices, and a compact phone dashboard.
+- Fixed-scale touch UI: pinch zoom is blocked while normal scrolling remains available.
 - Mifflin–St Jeor maintenance estimate, activity levels, loss/maintenance/gain goals, and editable calorie/protein targets.
 - Fast breakfast/lunch/dinner/snack logging from one shared private library.
 - Ingredient adjustments, portion multipliers, favorite meals, and custom recipes or name-plus-calorie meals.

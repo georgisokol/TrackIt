@@ -12,6 +12,7 @@
   --border: #e9e8df;
 }
 * { box-sizing: border-box; }
+html, body { touch-action: pan-x pan-y; }
 body { margin: 0; min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button, a, input, select { -webkit-tap-highlight-color: transparent; }
