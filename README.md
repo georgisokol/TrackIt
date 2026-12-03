@@ -7,6 +7,8 @@ A mobile-first calorie and protein PWA built with React, Vite, Firebase Auth, an
 - Google login, explicit guest access, and safe guest-to-Google account linking.
 - Short Body / Activity / Goal setup, tap-friendly activity choices, and a compact phone dashboard.
 - Fixed-scale touch UI: pinch zoom is blocked while normal scrolling remains available.
+- Free English dictation / typed meal entry, familiar-recipe matching, and editable ingredient review before logging.
+- Individual foods with preparation-specific nutrition, private overrides, and voice aliases.
 - Mifflin–St Jeor maintenance estimate, activity levels, loss/maintenance/gain goals, and editable calorie/protein targets.
 - Fast breakfast/lunch/dinner/snack logging from one shared private library.
 - Ingredient adjustments, portion multipliers, favorite meals, and custom recipes or name-plus-calorie meals.
@@ -23,6 +25,18 @@ Guests use private anonymous Firebase accounts. The guest choice persists for th
 If Google already belongs to another BiteDay account, no automatic switch or merge occurs. The user can keep the guest or download/acknowledge a guest backup before explicitly switching to the existing Google account. Switching loses browser access to the unlinked guest; its cloud records stay separate. Backups contain private tracking data, not authentication credentials. Import/automatic merging is not implemented.
 
 Sign-out clears private device caches and returns to the login screen. Close other BiteDay tabs if cache clearing fails. On some platforms an installed PWA has separate browser storage; Google login restores the same cloud account.
+
+## Voice and individual foods
+
+Tap the microphone beside **What's on the menu?**, speak in English, then review the detected foods. English quantities and aliases are matched locally: no paid speech/AI API, API key, or new backend service. The browser/platform may process audio through its own service; BiteDay does not retain audio or raw transcripts.
+
+Browser speech recognition may need internet and may be unavailable in an installed iPhone PWA. Permission/service errors are shown explicitly. The same text box accepts typing or the phone keyboard's English dictation. Physical iPhone microphone operation still needs a real-device check.
+
+Review asks about missing quantities, preparation, and whole-fish versus edible weight. Explicit grams override slice counts. Fried meat/fish asks about consumed fat; prepared fries already include an oil estimate. Unmatched foods remain unresolved until matched, removed, or added to the food catalog with nutrition.
+
+Named meals offer their complete saved recipes for confirmation, including ingredients not spoken. Extra foods are retained; explicit quantities for an existing recipe ingredient replace that row instead of doubling it. A weight near the whole recipe name requires confirmation rather than an unreliable raw/cooked weight conversion. Calorie-only saved meals can be logged individually; mixed calorie-only meals and other foods must be logged separately.
+
+**Library -> Foods** supports manual portions and private nutrition/alias editing. Built-in foods are available to existing accounts without reseeding their meals. Overrides apply to newly selected foods; saved recipes and historical logs preserve their nutrient snapshots. Some cooked defaults explicitly estimate 20-25% cooking weight loss from raw defaults, excluding added fat; these are estimates, not verified cooked servings.
 
 ## Development
 

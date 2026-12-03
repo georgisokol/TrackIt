@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowRight, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Cloud, CloudOff, Copy, Flame, Home, Leaf, Pencil, Plus, Sparkles, Trash2, TrendingUp, UserRound, WifiOff, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Cloud, CloudOff, Copy, Flame, Home, Leaf, Mic, Pencil, Plus, Sparkles, Trash2, TrendingUp, UserRound, WifiOff, X } from 'lucide-react'
 import { calculateProfile, dateLabel, localDate, nutrition, observedForecast, rounded, scheduledWeighIn, shiftDate, targetForDate, theoreticalForecast, totals } from './domain'
 import { Button, Empty, ErrorMessage, Field, Modal } from './components'
 import { MealEditor, MealPicker, PortionForm } from './MealForms'
 import ProfileForm from './ProfileForm'
 import LoginScreen from './LoginScreen'
+import VoiceMeal from './VoiceMeal'
+import { FoodEditor, FoodLibrary } from './FoodLibrary'
+import { foodLibrary } from './foods'
 import { useTracker } from './useTracker'
 import './App.css'
 
@@ -154,6 +157,7 @@ export default function App() {
   const tracker = useTracker()
   const [tab, setTab] = useState(() => window.location.hash.slice(1) || 'today')
   const [modal, setModal] = useState(null)
+  const [libraryView, setLibraryView] = useState('meals')
   const [uiError, setUiError] = useState('')
   const [, setTick] = useState(0)
   const [installPrompt, setInstallPrompt] = useState(null)
@@ -197,6 +201,7 @@ export default function App() {
   }
   const todayEntries = tracker.entries.filter(entry => entry.date === today).sort((a, b) => a.createdAt - b.createdAt)
   const consumed = totals(todayEntries)
+  const foods = foodLibrary(tracker.ingredients)
   const dayTotals = tracker.days.map(day => {
     const entries = tracker.entries.filter(entry => entry.date === day.date)
     return { ...day, ...totals(entries), entryCount: entries.length }
@@ -254,7 +259,7 @@ export default function App() {
               {reminderDue && <section className="weigh-reminder"><span className="reminder-icon" aria-hidden="true">⚖️</span><div><strong>A little weekly check-in?</strong><p>Your {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][tracker.profile.reminderDay]} weigh-in is due.</p></div><Button className="compact" onClick={() => weigh()}>Add weight</Button><Button className="icon-button" aria-label="Snooze weigh-in until tomorrow" onClick={() => perform(() => tracker.saveReminder(scheduled, 'snooze', shiftDate(today, 1)))}><X size={17} /></Button></section>}
             </div>}
             <div className="meal-actions full-width">
-              <div className="section-heading"><h2>What’s on the menu?</h2><span className="muted small">Tap, tweak, enjoy.</span></div>
+              <div className="section-heading"><h2>What’s on the menu?</h2><Button className="secondary icon-button" aria-label="Log a meal by voice" onClick={() => setModal({ type: 'voice' })}><Mic size={20} /></Button></div>
               <div className="meal-buttons">{slots.map(slot => <button type="button" key={slot.id} className={`meal-button ${slot.color}`} aria-label={`${slot.name} ${slot.hint}`} onClick={() => openPicker(slot.id)}><span className="meal-button-top"><span aria-hidden="true">{slot.emoji}</span><span className="add-circle"><Plus size={18} /></span></span><strong>{slot.name}</strong><small>{slot.hint}</small></button>)}</div>
             </div>
             <div className="today-side">
@@ -268,7 +273,11 @@ export default function App() {
         {tab === 'history' && <History today={today} days={dayTotals} entries={tracker.entries} onOpen={date => setModal({ type: 'day', date })} />}
         {tab === 'library' && <>
           <div className="page-title"><span className="eyebrow">THE FOOD YOU LOVE</span><h1>Your familiar favorites.</h1><p>Homemade, ordered in, or a little sweet. All welcome.</p></div>
-          <section className="card library-card"><MealPicker meals={tracker.meals} entries={tracker.entries} onSelect={meal => setModal({ type: 'library-meal', meal })} onCreate={() => setModal({ type: 'editor' })} onFavorite={meal => perform(() => tracker.saveMeal(meal))} /></section>
+          <section className="card library-card">
+            <div className="library-switch" role="group" aria-label="Library view">{[['meals', 'Meals'], ['foods', 'Foods']].map(([value, label]) => <Button key={value} className={`chip ${libraryView === value ? 'active' : ''}`} aria-pressed={libraryView === value} onClick={() => setLibraryView(value)}>{label}</Button>)}</div>
+            {libraryView === 'meals' ? <MealPicker meals={tracker.meals} entries={tracker.entries} onSelect={meal => setModal({ type: 'library-meal', meal })} onCreate={() => setModal({ type: 'editor' })} onFavorite={meal => perform(() => tracker.saveMeal(meal))} />
+              : <FoodLibrary foods={foods} onSelect={food => setModal({ type: 'voice', food })} onEdit={food => setModal({ type: 'food-editor', food })} />}
+          </section>
         </>}
         {tab === 'progress' && <Progress tracker={tracker} today={today} calculation={calculation} dayTotals={dayTotals} onWeigh={weigh} onDeleteWeight={measurement => setModal({ type: 'delete', title: 'Delete this weigh-in?', description: `${measurement.weight} kg on ${dateLabel(measurement.date)}`, action: () => tracker.saveWeight(measurement.date, measurement.weight, true) })} />}
         {tab === 'profile' && <>
@@ -283,6 +292,8 @@ export default function App() {
       </main>
     </div>
     <nav className="bottom-nav" aria-label="Mobile navigation">{tabs.map(({ id, name, Icon }) => <Button key={id} className={`bottom-nav-item ${tab === id ? 'selected' : ''}`} onClick={() => navigate(id)}><Icon size={21} /><span>{name}</span></Button>)}</nav>
+    {modal?.type === 'voice' && <Modal title={modal.food ? 'Your food portion.' : 'Tell us what you ate.'} subtitle="Free dictation, editable ingredients, then confirmation." onClose={closeModal} wide><VoiceMeal foods={foods} meals={tracker.meals} initialFood={modal.food} today={today} needsHistoricalTarget={date => !tracker.days.some(day => day.date === date) && !targetForDate(tracker.revisions, date)} onSave={entry => { tracker.saveEntry(entry); closeModal() }} onCancel={closeModal} /></Modal>}
+    {modal?.type === 'food-editor' && <Modal title={modal.food ? 'Edit your food estimate.' : 'Add an individual food.'} onClose={closeModal}><FoodEditor food={modal.food} onSave={food => { tracker.saveIngredient(food); closeModal() }} onCancel={closeModal} /></Modal>}
     {modal?.type === 'picker' && <Modal title={`A bite for ${modal.slot}.`} subtitle="Pick a favorite, then make the portion yours." onClose={closeModal}><MealPicker meals={tracker.meals} entries={tracker.entries} onSelect={meal => setModal({ ...modal, type: 'portion', meal })} onCreate={() => setModal({ ...modal, type: 'editor' })} onFavorite={meal => perform(() => tracker.saveMeal(meal))} /></Modal>}
     {modal?.type === 'portion' && <Modal title={modal.meal.name} subtitle="Your portion, your call." onClose={closeModal}><PortionForm source={modal.meal} initialDate={modal.date} initialSlot={modal.slot} entryId={modal.entryId} today={today} needsHistoricalTarget={date => !tracker.days.some(day => day.date === date) && !targetForDate(tracker.revisions, date)} onSave={entry => { tracker.saveEntry(entry); closeModal() }} onCancel={closeModal} /></Modal>}
     {modal?.type === 'editor' && <Modal title={modal.meal ? 'Edit your meal' : 'Something of your own.'} subtitle="Keep it quick, or build it ingredient by ingredient." onClose={closeModal}><MealEditor meal={modal.meal} customIngredients={tracker.ingredients} onSaveIngredient={tracker.saveIngredient} onSave={meal => {

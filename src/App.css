@@ -499,9 +499,9 @@
   .balance-details > div { margin: 11px 0; }
   .balance-details p { display: none; }
   .protein-strip { padding-top: 12px; row-gap: 8px; }
-  .meal-actions .section-heading { margin-bottom: 12px; }
+  .meal-actions .section-heading { margin-bottom: 8px; }
   .meal-buttons { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-  .meal-button { padding: 12px 7px; min-height: 94px; text-align: center; border-radius: 16px; }
+  .meal-button { padding: 12px 7px; min-height: 90px; text-align: center; border-radius: 16px; }
   .meal-button-top { justify-content: center; }
   .meal-button-top > span:first-child { font-size: 26px; }
   .meal-button > strong { margin-top: 7px; font-size: 13px; }
@@ -511,4 +511,33 @@
 }
 @media (max-width: 370px) {
   .meal-button > strong { font-size: 12px; }
+}
+.library-switch { display: flex; gap: 8px; margin-bottom: 18px; }
+.library-switch .chip { flex: 1; font-size: 14px; }
+.food-list { margin-bottom: 20px; }
+.voice-intro { display: grid; gap: 15px; }
+.voice-intro > p { font-size: 13px; color: var(--muted); }
+.voice-mic { min-height: 54px; }
+.voice-mic.listening { background: #a34040; }
+.voice-transcript textarea { width: 100%; resize: vertical; min-height: 125px; padding: 14px; border: 1px solid #dce2d5; border-radius: 14px; background: #fffefb; color: #20312d; font-size: 16px; line-height: 1.6; }
+.voice-transcript .field-label { margin-bottom: 0; }
+.voice-heard { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.voice-heard summary { cursor: pointer; padding: 9px 0; }
+.voice-meal-details { margin: 18px 0; }
+.voice-food-row { padding: 15px; border: 1px solid var(--border); border-radius: 16px; margin: 14px 0; }
+.voice-food-row .section-heading { margin: 0 0 12px; }
+.voice-food-row h3 { font-size: 14px; overflow-wrap: anywhere; }
+.voice-food-row .form-grid { gap: 12px; }
+.voice-food-row > p { font-size: 11px; margin: 10px 0; overflow-wrap: anywhere; }
+.voice-food-row .field small { font-size: 11px; }
+.fish-review { margin-top: 14px; }
+.recipe-choice { padding: 16px; border: 1px solid var(--border); border-radius: 17px; margin-bottom: 16px; }
+.recipe-choice > strong { font-size: 16px; color: var(--teal); }
+.recipe-choice > p { font-size: 12px; color: var(--muted); margin: 9px 0; }
+.recipe-choice > small { display: block; font-size: 11px; color: var(--muted); margin-bottom: 15px; }
+.voice-problem { margin-top: 16px; font-size: 12px; color: #805e38; }
+@media (max-width: 700px) {
+  .voice-food-row { padding: 13px; }
+  .voice-food-row .form-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .voice-food-row .fish-review { grid-template-columns: 1fr; }
 }

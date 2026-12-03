@@ -242,6 +242,8 @@ export function useTracker() {
   }
 
   const saveIngredient = ingredient => {
+    if (!ingredient.name.trim()) throw new Error('Give this food a name.')
+    nutrition({ type: 'recipe', servings: 1, ingredients: [{ ...ingredient, grams: 100 }] })
     const batch = writeBatch(db)
     batch.set(ref('ingredients', ingredient.id), ingredient)
     queue(batch)

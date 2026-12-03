@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Plus, Search, Star, Trash2 } from 'lucide-react'
 import { nutrition, portionMeal, rounded } from './domain'
-import { INGREDIENTS } from './meals'
+import { FOODS, foodLibrary } from './foods'
 import { Button, Empty, ErrorMessage, Field } from './components'
 
 export function MealPicker({ meals, entries, onSelect, onCreate, onFavorite }) {
@@ -107,11 +107,12 @@ export function MealEditor({ meal, customIngredients, onSave, onSaveIngredient, 
   const [draft, setDraft] = useState(meal ? structuredClone(meal) : {
     name: '', emoji: '🍽️', type: 'quick', kcal: '', protein: null, tag: 'home', note: '', estimated: true, favorite: false, servings: 1, ingredients: [],
   })
-  const [ingredientId, setIngredientId] = useState(INGREDIENTS[0].id)
+  const [ingredientId, setIngredientId] = useState(FOODS[0].id)
+  const [voiceNames, setVoiceNames] = useState((meal?.voiceAliases || []).join(', '))
   const [custom, setCustom] = useState(null)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
-  const ingredients = [...INGREDIENTS, ...customIngredients]
+  const ingredients = foodLibrary(customIngredients)
   const change = (key, value) => setDraft(previous => ({ ...previous, [key]: value }))
   const addIngredient = () => {
     const selected = ingredients.find(item => item.id === ingredientId)
@@ -127,7 +128,7 @@ export function MealEditor({ meal, customIngredients, onSave, onSaveIngredient, 
         : { ...draft, servings: Number(draft.servings), ingredients: draft.ingredients.map(item => ({ ...item, grams: Number(item.grams) })) }
       if (value.type === 'recipe' && !value.ingredients.length) throw new Error('Add at least one ingredient.')
       nutrition(value)
-      onSave(value)
+      onSave({ ...value, voiceAliases: voiceNames.split(',').map(alias => alias.trim()).filter(Boolean) })
       setSubmitted(true)
     } catch (exception) { setError(exception.message) }
   }
@@ -169,6 +170,7 @@ export function MealEditor({ meal, customIngredients, onSave, onSaveIngredient, 
       </div>}
     </>}
     <Field label="Notes / source / portion assumptions" value={draft.note} maxLength="1500" onChange={e => change('note', e.target.value)} />
+    <Field label="Voice names for this meal" value={voiceNames} maxLength={500} hint="Optional alternate or misheard names, separated by commas." onChange={e => setVoiceNames(e.target.value)} />
     <ErrorMessage>{error}</ErrorMessage>
     <div className="form-actions"><Button className="secondary" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={submitted}>Save meal<Check size={18} /></Button></div>
   </form>

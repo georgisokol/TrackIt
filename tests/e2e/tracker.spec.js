@@ -22,6 +22,77 @@ async function onboard(page) {
   await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
 }
 
+test('voice text fallback resolves preparation and logs edited ingredient amounts', async ({ page }) => {
+  await onboard(page)
+  await page.getByRole('button', { name: 'Log a meal by voice' }).click()
+  await page.evaluate(() => { window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined })
+  await page.getByRole('button', { name: 'Start microphone' }).click()
+  await expect(page.getByRole('alert')).toContainText('keyboard')
+  await page.getByLabel('What I ate', { exact: true }).fill('For lunch I ate two slices of turkey approximately 350 grams and one large fries approximately 200 grams made')
+  await page.getByRole('button', { name: 'Review ingredients' }).click()
+  await expect(page.getByRole('button', { name: 'Add to my day' })).toBeDisabled()
+  await expect(page.getByLabel('Grams 1', { exact: true })).toHaveValue('350')
+  await page.getByLabel('Food 1', { exact: true }).selectOption('turkey-cooked')
+  await page.getByLabel('Grams 2', { exact: true }).fill('150')
+  await expect(page.getByText('983 kcal', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await expect(page.getByRole('button', { name: /My spoken meal lunch/ })).toBeVisible()
+  await expect(page.getByText('Saved to cloud', { exact: true })).toBeVisible()
+})
+
+test('recognized English speech offers a usual recipe with editable ingredients and extra foods', async ({ page }) => {
+  await onboard(page)
+  await page.evaluate(() => {
+    window.SpeechRecognition = class {
+      start() {
+        window.testRecognitionLanguage = this.lang
+        setTimeout(() => {
+          this.onresult?.({ results: [[{ transcript: 'Greek yogurt with walnuts and 200 grams fries' }]] })
+          this.onend?.()
+        }, 0)
+      }
+      stop() { this.onend?.() }
+      abort() { window.testRecognitionAborted = true }
+    }
+  })
+  await page.getByRole('button', { name: 'Log a meal by voice' }).click()
+  await page.getByRole('button', { name: 'Start microphone' }).click()
+  await expect(page.getByLabel('What I ate', { exact: true })).toHaveValue('Greek yogurt with walnuts and 200 grams fries')
+  expect(await page.evaluate(() => window.testRecognitionLanguage)).toBe('en-US')
+  await page.getByRole('button', { name: 'Review ingredients' }).click()
+  await page.getByRole('button', { name: 'Use usual recipe' }).click()
+  await expect(page.getByRole('heading', { name: 'Honey / agave', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Grams 5', { exact: true })).toHaveValue('200')
+  await page.getByLabel('Grams 1', { exact: true }).fill('150')
+  await page.getByRole('button', { name: 'Remove ingredient 4' }).click()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await expect(page.getByRole('button', { name: /Yogurt, walnuts & banana lunch/ })).toBeVisible()
+  expect(await page.evaluate(() => window.testRecognitionAborted)).toBe(true)
+})
+
+test('individual foods are editable and manual portions preserve previous log snapshots', async ({ page }) => {
+  await onboard(page)
+  await page.getByRole('button', { name: 'Log a meal by voice' }).click()
+  await page.getByLabel('What I ate', { exact: true }).fill('200 grams cooked turkey')
+  await page.getByRole('button', { name: 'Review ingredients' }).click()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await page.getByRole('button', { name: 'Library', exact: true }).last().click()
+  await page.getByRole('button', { name: 'Foods', exact: true }).click()
+  await page.getByLabel('Search foods', { exact: true }).fill('turkey')
+  await page.getByRole('button', { name: 'Edit Turkey breast (roasted)', exact: true }).click()
+  await page.getByLabel('Calories per 100 g', { exact: true }).fill('160')
+  await page.getByLabel('Voice names / aliases', { exact: true }).fill('turkey, turkey breast, my roast')
+  await page.getByRole('button', { name: 'Save food' }).click()
+  await page.getByRole('button', { name: /^Turkey breast \(roasted\)/ }).click()
+  await page.getByLabel('Grams 1', { exact: true }).fill('200')
+  await expect(page.getByText('320 kcal', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).last().click()
+  await expect(page.getByText('294', { exact: true })).toBeVisible()
+  await expect(page.getByText('320', { exact: true })).toBeVisible()
+  await expect(page.getByText('Saved to cloud', { exact: true })).toBeVisible()
+})
+
 test('pinch zoom is blocked while phone scrolling and meal logging still work', async ({ page, isMobile, browserName }) => {
   test.skip(!isMobile, 'Phone gestures')
   await page.goto('/')
