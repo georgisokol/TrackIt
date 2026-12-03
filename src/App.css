@@ -247,6 +247,53 @@
 .account-card p { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; margin-bottom: 14px; }
 .account-card .button { margin-right: 18px; }
 .install-instructions p { font-size: 13px; margin: 20px 0; }
+.login-page { max-width: 1160px; min-height: 100dvh; padding: 42px 45px 25px; margin: 0 auto; }
+.login-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 85px; align-items: center; padding: 55px 0 25px; }
+.login-intro h1 { font-size: clamp(40px, 5vw, 62px); line-height: 1.12; letter-spacing: -2.5px; margin-top: 18px; }
+.login-intro h1 > span { color: var(--teal); }
+.login-intro > p { font-size: 14px; color: var(--muted); margin-top: 22px; }
+.login-art { position: relative; width: 320px; max-width: 100%; height: 265px; margin-top: 30px; }
+.login-art-ring { width: 180px; height: 180px; background: #e8edde; border: 20px solid #eff1e5; border-radius: 50%; position: absolute; top: 22px; left: 48px; display: flex; align-items: center; justify-content: center; color: var(--teal); transform: rotate(-15deg); }
+.floating-bite { position: absolute; width: 67px; height: 67px; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 34px; box-shadow: 0 8px 25px #20312d08; }
+.bite-one { background: #dce8cf; top: 7px; left: 10px; transform: rotate(-11deg); }
+.bite-two { background: #eadff0; top: 51px; right: 32px; transform: rotate(12deg); }
+.bite-three { background: #f8dfce; top: 160px; left: 35px; transform: rotate(-8deg); }
+.art-caption { position: absolute; right: 3px; bottom: 18px; background: #fffdf7; border: 1px solid var(--border); border-radius: 13px; padding: 11px 14px; display: flex; gap: 7px; align-items: center; font-size: 11px; color: #788467; }
+.login-card { padding: 37px 33px 27px; box-shadow: 0 16px 70px #20312d05; }
+.login-card-icon { width: 49px; height: 49px; border-radius: 16px; background: #e8eedf; color: var(--teal); display: flex; align-items: center; justify-content: center; margin-bottom: 23px; }
+.login-card h2 { font-size: 25px; line-height: 1.35; letter-spacing: -.8px; }
+.login-description { margin: 13px 0 27px; font-size: 13px; color: var(--muted); }
+.google-button { color: #334238; background: #fffefb; border: 1px solid #dce2d5; min-height: 51px; }
+.google-g { font-size: 22px; font-weight: 700; color: #4285f4; margin-right: 8px; }
+.login-divider { display: flex; align-items: center; gap: 12px; color: #90998b; font-size: 10px; margin: 19px 0; }
+.login-divider span { flex: 1; height: 1px; background: var(--border); }
+.login-benefits { border-top: 1px solid var(--border); margin-top: 27px; padding-top: 21px; display: grid; gap: 14px; color: #59785d; font-size: 11px; }
+.login-benefits span { display: flex; gap: 9px; align-items: center; }
+.login-guest-note { font-size: 10px; line-height: 1.7; color: #859080; margin-top: 21px; }
+.login-link-note { padding: 12px; background: #eef2e6; border-radius: 12px; font-size: 10px; color: #5d7857; margin-top: 17px; }
+.login-warning { display: flex; gap: 11px; padding: 14px; background: #f6eadb; color: #876244; border-radius: 14px; margin-bottom: 18px; }
+.login-warning svg { flex-shrink: 0; }
+.login-warning p { font-size: 11px; }
+.login-warning ~ .button { margin-top: 12px; }
+.login-footer { text-align: center; color: #88917f; font-size: 11px; margin-top: 20px; }
+@media (max-width: 960px) {
+  .login-layout { gap: 35px; }
+  .login-page { padding: 30px; }
+  .login-card { padding: 29px 25px; }
+  .login-intro h1 { font-size: 45px; }
+}
+@media (max-width: 700px) {
+  .login-page { padding: max(27px, env(safe-area-inset-top)) 22px max(25px, env(safe-area-inset-bottom)); }
+  .login-layout { grid-template-columns: 1fr; padding: 35px 0 0; gap: 27px; }
+  .login-intro h1 { font-size: 41px; letter-spacing: -1.8px; }
+  .login-intro h1 br:nth-child(2) { display: none; }
+  .login-intro > p { font-size: 12px; margin-top: 15px; }
+  .login-art { display: none; }
+  .login-card { padding: 28px 24px; border-radius: 24px; }
+  .login-card-icon { margin-bottom: 17px; width: 43px; height: 43px; }
+  .login-card h2 { font-size: 22px; }
+  .login-description { font-size: 12px; margin-bottom: 23px; }
+}
 @media (min-width: 1450px) { .content { padding-top: 45px; } .today-grid { gap: 25px; } }
 @media (max-width: 1150px) {
   .sidebar { width: 195px; padding: 30px 20px; }

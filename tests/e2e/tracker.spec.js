@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function onboard(page) {
   await page.goto('/')
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click()
   await page.getByLabel('Your name (optional)').fill('Test')
   await page.getByLabel('Age', { exact: true }).fill('30')
   await page.getByLabel('Equation sex', { exact: true }).selectOption('male')
@@ -80,5 +82,89 @@ test('backdated targets survive profile changes and older weigh-ins preserve cur
   await page.getByRole('button', { name: 'Reset this device’s account' }).click()
   await page.getByRole('checkbox', { name: 'I understand and want a fresh account.' }).check()
   await page.getByRole('button', { name: 'Reset account', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click()
   await expect(page.getByLabel('Your name (optional)')).toHaveValue('')
+})
+
+async function signInGoogle(page, email) {
+  const popupPromise = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Continue with Google', exact: true }).click()
+  const popup = await popupPromise
+  await popup.waitForLoadState('domcontentloaded')
+  const existing = popup.locator('.js-reuse-account').filter({ hasText: email })
+  const closing = popup.waitForEvent('close')
+  if (await existing.count()) await existing.first().click()
+  else {
+    await popup.getByRole('button', { name: 'Add new account', exact: true }).click()
+    await popup.locator('#email-input').fill(email)
+    await popup.locator('#display-name-input').fill('Test Google')
+    await popup.locator('#sign-in').click()
+  }
+  await closing
+}
+
+test('Google linking preserves guest data and sign-out returns to the login screen', async ({ page }, testInfo) => {
+  const email = `link-${testInfo.project.name}-${Date.now()}@example.test`
+  await onboard(page)
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  const originalAccount = await page.getByText(/Account ID:/).textContent()
+  await page.getByRole('button', { name: 'Connect Google account' }).click()
+  await signInGoogle(page, email)
+  await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await expect(page.getByRole('heading', { name: 'Your Google account', exact: true })).toBeVisible()
+  await expect(page.getByText(originalAccount, { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Current weight (kg)', { exact: true })).toHaveValue('80')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Continue with Google', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your Google account', exact: true })).not.toBeVisible()
+  await page.screenshot({ path: `test-results/login-${testInfo.project.name}.png`, fullPage: true })
+  await signInGoogle(page, email)
+  await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await expect(page.getByText(originalAccount, { exact: true })).toBeVisible()
+})
+
+test('Google account collision preserves the guest until a backed-up switch is confirmed', async ({ page }, testInfo) => {
+  const email = `collision-${testInfo.project.name}-${Date.now()}@example.test`
+  await onboard(page)
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  const googleAccount = await page.getByText(/Account ID:/).textContent()
+  await page.getByRole('button', { name: 'Connect Google account' }).click()
+  await signInGoogle(page, email)
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Continue as guest', exact: true })).toBeVisible()
+  await onboard(page)
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await page.getByLabel('Your name (optional)', { exact: true }).fill('Guest Two')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('heading', { name: /Hey Guest Two/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  const guestAccount = await page.getByText(/Account ID:/).textContent()
+  await expect(page.getByText('Saved to cloud', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Connect Google account' }).click()
+  await signInGoogle(page, email)
+  await expect(page.getByRole('heading', { name: 'Two accounts, one choice.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use existing Google account' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Keep my guest account' }).click()
+  await expect(page.getByRole('heading', { name: /Hey Guest Two/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await expect(page.getByText(guestAccount, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Connect Google account' }).click()
+  await signInGoogle(page, email)
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download guest backup' }).click()
+  const download = await downloadPromise
+  const backup = JSON.parse(await readFile(await download.path(), 'utf8'))
+  expect(backup.profile.name).toBe('Guest Two')
+  expect(backup.accountUid).toBe(guestAccount.replace('Account ID: ', ''))
+  await page.getByRole('checkbox', { name: 'I saved the backup and understand these accounts stay separate.' }).check()
+  await page.getByRole('button', { name: 'Use existing Google account' }).click()
+  await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Open profile' }).click()
+  await expect(page.getByText(googleAccount, { exact: true })).toBeVisible()
 })

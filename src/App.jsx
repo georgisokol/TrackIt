@@ -4,6 +4,7 @@ import { calculateProfile, dateLabel, localDate, nutrition, observedForecast, ro
 import { Button, Empty, ErrorMessage, Field, Modal } from './components'
 import { MealEditor, MealPicker, PortionForm } from './MealForms'
 import ProfileForm from './ProfileForm'
+import LoginScreen from './LoginScreen'
 import { useTracker } from './useTracker'
 import './App.css'
 
@@ -209,12 +210,18 @@ export default function App() {
     ? tracker.online ? 'Syncing…' : 'Saved on device'
     : tracker.online ? tracker.cloudReady ? 'Saved to cloud' : 'Connecting…' : 'Offline'
 
+  if (tracker.requiresReload) return <main className="startup"><h1>Let’s reconnect safely.</h1><ErrorMessage>{tracker.error}</ErrorMessage><Button onClick={() => window.location.reload()}>Reload BiteDay</Button></main>
+
+  if (tracker.authReady && (!tracker.user || (tracker.user.isAnonymous && !tracker.guestAllowed) || tab === 'login')) {
+    return <LoginScreen tracker={tracker} onSuccess={() => navigate('today')} />
+  }
+
   if (!tracker.ready) return <main className="startup"><div className="brand"><Leaf size={28} />BiteDay<span className="brand-dot">.</span></div><div className="loading-leaf"><Leaf size={42} /></div><h1>A little balance is on its way.</h1><p>Opening your private space…</p><ErrorMessage>{error}</ErrorMessage>{error && <Button onClick={tracker.retry}>Try connecting again</Button>}</main>
 
   if (!tracker.profile) return <main className="onboarding">
     <div className="brand"><Leaf size={26} />BiteDay<span className="brand-dot">.</span></div>
     <div className="onboarding-heading"><span className="eyebrow">ONE BITE AT A TIME</span><h1>Your day.<br />A little more balanced.</h1><p>Tell us a little about yourself. We’ll take care of the numbers.</p></div>
-    <section className="card onboarding-card"><ProfileForm onSave={tracker.saveProfile} /><ErrorMessage>{error}</ErrorMessage></section>
+    <section className="card onboarding-card"><ProfileForm isGuest={tracker.user.isAnonymous} initialName={tracker.user.displayName || ''} onSave={input => { tracker.saveProfile(input); navigate('today') }} /><ErrorMessage>{error}</ErrorMessage></section>
     <p className="onboarding-foot">No perfect days needed. Just a place to start.</p>
   </main>
 
@@ -260,7 +267,9 @@ export default function App() {
         {tab === 'profile' && <>
           <div className="page-title"><span className="eyebrow">MAKE IT YOURS</span><h1>Your pace. Your preferences.</h1><p>Life changes. Your plan can, too.</p></div>
           <section className="card profile-card"><ProfileForm profile={tracker.profile} onSave={input => { tracker.saveProfile(input); navigate('today') }} /></section>
-          <section className="card account-card"><div className="section-heading"><h2><UserRound size={18} /> Private browser account</h2></div><p>Data is saved in Firestore for this anonymous account. This browser is your access key. Clearing browser data or resetting it loses access. Google login and account linking will come later.</p><p className="small muted">Account ID: {tracker.user.uid}</p><Button className="secondary" onClick={() => setInstallHelp(true)}>Install on your home screen<ArrowRight size={16} /></Button><Button className="text-button danger" onClick={() => setModal({ type: 'reset' })}>Reset this device’s account</Button></section>
+          <section className="card account-card"><div className="section-heading"><h2><UserRound size={18} />{tracker.user.isAnonymous ? 'Private guest account' : 'Your Google account'}</h2></div><p>{tracker.user.isAnonymous
+            ? 'Your guest data is private, but this browser is its access key. Connect a new Google account to keep your profile and meals recoverable.'
+            : `Signed in as ${tracker.user.email || tracker.user.displayName}. Your private data syncs when you use this Google account on other devices.`}</p><p className="small muted">Account ID: {tracker.user.uid}</p>{tracker.user.isAnonymous && <Button onClick={() => navigate('login')}>Connect Google account<ArrowRight size={16} /></Button>}<Button className="secondary" onClick={() => setInstallHelp(true)}>Install on your home screen<ArrowRight size={16} /></Button><Button className="text-button danger" onClick={() => setModal({ type: 'reset' })}>{tracker.user.isAnonymous ? 'Reset this device’s account' : 'Sign out'}</Button></section>
         </>}
         {!['today', 'history', 'library', 'progress', 'profile'].includes(tab) && <Empty title="That page isn’t here" action="Go to today" onAction={() => navigate('today')}>Your meals are still safe.</Empty>}
         <footer className="app-footer"><Leaf size={14} /> BiteDay · one bite at a time<span>Estimates, not medical advice.</span></footer>
@@ -288,21 +297,23 @@ export default function App() {
       })()}
     </Modal>}
     {modal?.type === 'delete' && <Modal title={modal.title} onClose={closeModal}><p>{modal.description}</p><div className="form-actions"><Button className="secondary" onClick={closeModal}>Keep it</Button><Button className="danger-button" onClick={() => perform(() => { modal.action(); closeModal() })}>Delete</Button></div></Modal>}
-    {modal?.type === 'reset' && <ResetDialog pending={tracker.pending} online={tracker.online} onReset={tracker.resetDevice} onClose={closeModal} />}
+    {modal?.type === 'reset' && <AccountExitDialog isGuest={tracker.user.isAnonymous} pending={tracker.pending} online={tracker.online} onReset={tracker.resetDevice} onClose={closeModal} />}
     {installHelp && <Modal title="A little home-screen companion." onClose={() => setInstallHelp(false)}><p>Install BiteDay to open it like an app. Your food logs can work offline after the first online setup.</p>{installPrompt ? <Button onClick={async () => {
       try { await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null); setInstallHelp(false) }
       catch (exception) { setUiError(`Could not open install prompt: ${exception.message}`) }
-    }}>Install BiteDay<ArrowDown size={17} /></Button> : <div className="install-instructions"><p><strong>iPhone / iPad:</strong> Open in Safari → Share → Add to Home Screen → Add.</p><p><strong>Android:</strong> Chrome menu → Install app / Add to Home screen.</p><p><strong>Desktop:</strong> Use your browser’s install icon or app menu.</p><p className="muted small">Installation options depend on your browser. This anonymous browser account does not sync to a different browser/device. Installing may use a separate storage context on some devices.</p></div>}</Modal>}
+    }}>Install BiteDay<ArrowDown size={17} /></Button> : <div className="install-instructions"><p><strong>iPhone / iPad:</strong> Open in Safari → Share → Add to Home Screen → Add.</p><p><strong>Android:</strong> Chrome menu → Install app / Add to Home screen.</p><p><strong>Desktop:</strong> Use your browser’s install icon or app menu.</p><p className="muted small">Installation options depend on your browser. Google accounts sync across devices; guests remain browser-specific. Installing may use a separate storage context on some devices.</p></div>}</Modal>}
   </div>
 }
 
-function ResetDialog({ pending, online, onReset, onClose }) {
-  const [confirmed, setConfirmed] = useState(false)
+function AccountExitDialog({ isGuest, pending, online, onReset, onClose }) {
+  const [confirmed, setConfirmed] = useState(!isGuest)
   const [discard, setDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  return <Modal title="Reset this private account?" onClose={onClose}><p>You will lose this browser’s access to your anonymous cloud data. This does not delete the cloud records. There is no account recovery yet.</p><label className="checkbox"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> I understand and want a fresh account.</label>{pending && !online && <label className="checkbox"><input type="checkbox" checked={discard} onChange={e => setDiscard(e.target.checked)} /> Discard my unsynced changes.</label>}<ErrorMessage>{error}</ErrorMessage><div className="form-actions"><Button className="secondary" disabled={busy} onClick={onClose}>Cancel</Button><Button className="danger-button" disabled={busy || !confirmed || (pending && !online && !discard)} onClick={async () => {
+  return <Modal title={isGuest ? 'Reset this private account?' : 'Sign out of BiteDay?'} onClose={onClose}><p>{isGuest
+    ? 'You will lose this browser’s access to your unlinked guest data. This does not delete the cloud records. Connect Google first if you want to keep access.'
+    : 'Your cloud data stays saved. Sign in with this Google account again to return to your meals. Private device caches will be cleared.'}</p>{isGuest && <label className="checkbox"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> I understand and want a fresh account.</label>}{pending && !online && <label className="checkbox"><input type="checkbox" checked={discard} onChange={e => setDiscard(e.target.checked)} /> Discard my unsynced changes.</label>}<ErrorMessage>{error}</ErrorMessage><div className="form-actions"><Button className="secondary" disabled={busy} onClick={onClose}>Cancel</Button><Button className="danger-button" disabled={busy || !confirmed || (pending && !online && !discard)} onClick={async () => {
     setBusy(true)
     try { await onReset(discard) } catch (exception) { setError(exception.message); setBusy(false) }
-  }}>{busy ? 'Clearing device…' : 'Reset account'}</Button></div></Modal>
+  }}>{busy ? 'Clearing device…' : isGuest ? 'Reset account' : 'Sign out'}</Button></div></Modal>
 }

@@ -4,6 +4,7 @@ A mobile-first calorie and protein PWA built with React, Vite, Firebase Auth, an
 
 ## Features
 
+- Google login, explicit guest access, and safe guest-to-Google account linking.
 - Mifflin–St Jeor maintenance estimate, activity levels, loss/maintenance/gain goals, and editable calorie/protein targets.
 - Fast breakfast/lunch/dinner/snack logging from one shared private library.
 - Ingredient adjustments, portion multipliers, favorite meals, and custom recipes or name-plus-calorie meals.
@@ -11,11 +12,15 @@ A mobile-first calorie and protein PWA built with React, Vite, Firebase Auth, an
 - Weekly weigh-ins, in-app reminders, observed weight trends, and separately labeled theoretical forecasts.
 - Installable app shell, offline Firestore persistence, pending-write indicators, and synchronization after reconnection.
 
-## Account limitation
+## Accounts
 
-This first version uses **automatic anonymous Firebase authentication**, not Google login. Each browser has its own private account. Clearing browser storage or resetting the account loses access; cross-device login/recovery is not implemented. On some platforms, an installed PWA may have a separate storage context from the browser.
+The login screen offers **Continue with Google** and **Continue as guest**. Google accounts sync across devices and local/deployed origins when using the same Firebase project and Google account.
 
-Do not use this version as the sole record of important health information. Resetting a device clears local access/cache but does not delete its cloud records.
+Guests use private anonymous Firebase accounts. The guest choice persists for that browser tab's session; clearing browser storage or resetting an unlinked guest loses access. Connecting a new Google account links the guest in place, retaining its UID, profile, meals, and history.
+
+If Google already belongs to another BiteDay account, no automatic switch or merge occurs. The user can keep the guest or download/acknowledge a guest backup before explicitly switching to the existing Google account. Switching loses browser access to the unlinked guest; its cloud records stay separate. Backups contain private tracking data, not authentication credentials. Import/automatic merging is not implemented.
+
+Sign-out clears private device caches and returns to the login screen. Close other BiteDay tabs if cache clearing fails. On some platforms an installed PWA has separate browser storage; Google login restores the same cloud account.
 
 ## Development
 
@@ -28,7 +33,7 @@ npm run dev
 
 Public Firebase web configuration for `trackit-93466` is provided in `src/firebase.js`. Optional overrides are documented in `.env.example`; store local overrides in `.env.local`. Never commit administrator keys, OAuth tokens, or service-account credentials.
 
-Anonymous authentication must be enabled in the Firebase console. Firestore rules restrict every collection to the authenticated owner; there is no public writable database.
+Enable **Google** and **Anonymous** in Firebase Authentication and authorize the app domains (`localhost` for development). Popups must be allowed for Google sign-in. Firestore rules restrict every collection to the authenticated owner; there is no public writable database.
 
 ## Checks
 

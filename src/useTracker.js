@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { onAuthStateChanged, signInAnonymously, signOut } from 'firebase/auth'
+import { onIdTokenChanged, signInAnonymously, signInWithCredential, signOut } from 'firebase/auth'
 import { clearIndexedDbPersistence, collection, doc, onSnapshot, terminate, waitForPendingWrites, writeBatch } from 'firebase/firestore'
 import { auth, db } from './firebase'
 import { calculateProfile, localDate, nutrition, targetForDate } from './domain'
 import { SEED_VERSION, STARTER_MEALS } from './meals'
+import { connectGoogle } from './auth-flow'
 
-let loginPromise
+const emptyData = () => ({ meals: [], entries: [], days: [], revisions: [], weights: [], reminders: [], ingredients: [] })
+const guestSessionKey = 'biteday-guest-session'
 
 export function useTracker() {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
-  const [data, setData] = useState({ meals: [], entries: [], days: [], revisions: [], weights: [], reminders: [], ingredients: [] })
+  const [data, setData] = useState(emptyData)
+  const [authReady, setAuthReady] = useState(false)
+  const [guestUid, setGuestUid] = useState(() => sessionStorage.getItem(guestSessionKey))
+  const [accountConflict, setAccountConflict] = useState(false)
+  const [requiresReload, setRequiresReload] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -18,6 +24,8 @@ export function useTracker() {
   const [cloudReady, setCloudReady] = useState(false)
   const [retry, setRetry] = useState(0)
   const resetInProgress = useRef(false)
+  const conflictCredential = useRef(null)
+  const backupFingerprint = useRef(null)
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine)
@@ -32,10 +40,11 @@ export function useTracker() {
   useEffect(() => {
     let alive = true
     let subscriptions = []
+    let subscribedUid = null
     const loaded = new Set()
     const writes = new Map()
     const sources = new Map()
-    const report = exception => { if (alive) setError(`Cloud connection: ${exception.message}`) }
+    const report = exception => { if (alive && !resetInProgress.current) setError(`Cloud connection: ${exception.message}`) }
     const finish = (key, metadata) => {
       loaded.add(key)
       writes.set(key, metadata.hasPendingWrites)
@@ -44,32 +53,40 @@ export function useTracker() {
       setCloudReady(sources.size === 8 && [...sources.values()].every(Boolean))
       if (loaded.size === 8) setReady(true)
     }
-    const authSubscription = onAuthStateChanged(auth, current => {
+    const authSubscription = onIdTokenChanged(auth, current => {
       if (!alive || resetInProgress.current) return
+      setAuthReady(true)
+      setUser(current ? { uid: current.uid, isAnonymous: current.isAnonymous, email: current.email, displayName: current.displayName } : null)
+      const uid = current?.uid || null
+      if (uid === subscribedUid) return
+      subscribedUid = uid
+      conflictCredential.current = null
+      backupFingerprint.current = null
+      setAccountConflict(false)
       subscriptions.forEach(unsubscribe => unsubscribe())
       subscriptions = []
       loaded.clear()
       writes.clear()
       sources.clear()
       setReady(false)
-      setUser(current)
+      setProfile(null)
+      setData(emptyData())
+      setCloudReady(false)
+      setPending(false)
       if (!current) {
-        if (!loginPromise) {
-          loginPromise = signInAnonymously(auth).finally(() => { loginPromise = null })
-        }
-        loginPromise.catch(report)
+        setReady(true)
         return
       }
       const profileRef = doc(db, 'users', current.uid, 'settings', 'profile')
       subscriptions.push(onSnapshot(profileRef, { includeMetadataChanges: true }, snapshot => {
-        if (!alive) return
+        if (!alive || auth.currentUser?.uid !== uid) return
         if (!snapshot.exists() && snapshot.metadata.fromCache && navigator.onLine) return
         setProfile(snapshot.exists() ? snapshot.data() : null)
         finish('profile', snapshot.metadata)
       }, report))
       for (const key of ['meals', 'entries', 'days', 'revisions', 'weights', 'reminders', 'ingredients']) {
         subscriptions.push(onSnapshot(collection(db, 'users', current.uid, key), { includeMetadataChanges: true }, snapshot => {
-          if (!alive) return
+          if (!alive || auth.currentUser?.uid !== uid) return
           setData(previous => ({ ...previous, [key]: snapshot.docs.map(item => ({ ...item.data(), id: item.id })) }))
           finish(key, snapshot.metadata)
         }, report))
@@ -81,6 +98,70 @@ export function useTracker() {
       subscriptions.forEach(unsubscribe => unsubscribe())
     }
   }, [retry])
+
+  const continueGuest = async () => {
+    const current = auth.currentUser || (await signInAnonymously(auth)).user
+    if (current.isAnonymous) {
+      sessionStorage.setItem(guestSessionKey, current.uid)
+      setGuestUid(current.uid)
+    }
+  }
+
+  const loginWithGoogle = async () => {
+    const result = await connectGoogle(auth)
+    if (result.status === 'existing-account') {
+      conflictCredential.current = { credential: result.credential, guestUid: auth.currentUser.uid }
+      backupFingerprint.current = null
+      setAccountConflict(true)
+      return false
+    }
+    sessionStorage.removeItem(guestSessionKey)
+    setGuestUid(null)
+    return true
+  }
+
+  const guestBackup = () => JSON.stringify({ version: 1, accountUid: user?.uid, profile, ...data })
+  const downloadGuestBackup = () => {
+    if (!ready || !cloudReady || pending || !online) throw new Error('Wait for your guest data to finish syncing before downloading the backup.')
+    const content = guestBackup()
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `biteday-guest-backup-${localDate(profile?.timezone || 'UTC')}.json`
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    backupFingerprint.current = content
+  }
+
+  const keepGuestAccount = () => {
+    conflictCredential.current = null
+    backupFingerprint.current = null
+    setAccountConflict(false)
+  }
+
+  const switchToExistingGoogle = async backupConfirmed => {
+    const conflict = conflictCredential.current
+    if (!conflict || auth.currentUser?.uid !== conflict.guestUid) throw new Error('This sign-in attempt expired. Start Google sign-in again.')
+    if (!ready || !cloudReady || pending || !online) throw new Error('Wait for your guest data to finish syncing before switching accounts.')
+    if (!backupConfirmed || backupFingerprint.current !== guestBackup()) throw new Error('Save a current guest backup and confirm it before switching accounts.')
+    resetInProgress.current = true
+    try {
+      await terminate(db)
+      await clearIndexedDbPersistence(db)
+      await signInWithCredential(auth, conflict.credential)
+      sessionStorage.removeItem(guestSessionKey)
+      window.location.hash = 'today'
+      window.location.reload()
+    } catch (exception) {
+      resetInProgress.current = false
+      const message = `Could not switch accounts: ${exception.message}. Close other BiteDay tabs, reconnect, and reload before retrying. Your guest backup is unchanged.`
+      setError(message)
+      setRequiresReload(true)
+      throw new Error(message)
+    }
+  }
 
   const ref = (kind, id) => {
     if (!user) throw new Error('Your private account is not ready yet.')
@@ -204,16 +285,20 @@ export function useTracker() {
       await terminate(db)
       await clearIndexedDbPersistence(db)
       await signOut(auth)
+      sessionStorage.removeItem(guestSessionKey)
       window.location.reload()
     } catch (exception) {
       setError(`Could not clear this device: ${exception.message}. Close other BiteDay tabs and reload before retrying.`)
+      setRequiresReload(true)
       resetInProgress.current = false
       throw exception
     }
   }
 
   return {
-    user, profile, ...data, ready, error, pending, online, cloudReady,
+    user, profile, ...data, ready, authReady, error, pending, online, cloudReady, accountConflict, requiresReload,
+    guestAllowed: Boolean(user?.isAnonymous && user.uid === guestUid),
+    continueGuest, loginWithGoogle, downloadGuestBackup, keepGuestAccount, switchToExistingGoogle,
     clearError: () => setError(''),
     retry: () => { setError(''); setRetry(value => value + 1) },
     saveProfile, saveMeal, saveEntry, remove, saveIngredient, saveWeight, saveReminder, resetDevice,

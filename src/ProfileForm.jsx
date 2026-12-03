@@ -3,9 +3,9 @@ import { ArrowRight, Calculator, ShieldCheck } from 'lucide-react'
 import { ACTIVITIES, calculateProfile, rounded } from './domain'
 import { Button, ErrorMessage, Field } from './components'
 
-export default function ProfileForm({ profile, onSave, onCancel }) {
+export default function ProfileForm({ profile, onSave, onCancel, isGuest = true, initialName = '' }) {
   const [form, setForm] = useState(profile || {
-    name: '', age: '', sex: '', height: '', weight: '', goalWeight: '',
+    name: initialName, age: '', sex: '', height: '', weight: '', goalWeight: '',
     activity: 'light', mode: 'loss', pace: 'gentle',
     calorieOverride: '', proteinOverride: '', reminderDay: 6,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -74,7 +74,9 @@ export default function ProfileForm({ profile, onSave, onCancel }) {
       </div>
     </details>
     {!profile && <>
-      <div className="privacy-note"><ShieldCheck size={20} /><p>A private account is created for this browser. No login needed. <strong>Clearing browser data loses access; cross-device sync needs a future login.</strong></p></div>
+      <div className="privacy-note"><ShieldCheck size={20} /><p>{isGuest
+        ? <>This is a private guest account for this browser. <strong>Clearing browser data can lose access. Connect Google in your profile to keep it recoverable.</strong></>
+        : <>Your Google account keeps this profile private and lets you sync across devices. <strong>Use the same Google account each time.</strong></>}</p></div>
       <label className="checkbox"><input type="checkbox" required /> I’m 18+ and understand this is a general tracker, not a medical or pregnancy/breastfeeding planner.</label>
     </>}
     <ErrorMessage>{error}</ErrorMessage>
