@@ -36,6 +36,10 @@
 .wave { font-size: 29px; display: inline-block; vertical-align: 2px; }
 .card { background: #fffefb; border: 1px solid var(--border); border-radius: 23px; }
 .today-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 22px; }
+.today-grid > .calorie-card { grid-column: 1; grid-row: 1; }
+.meal-actions .section-heading { margin-top: 0; }
+.today-alerts { display: grid; gap: 12px; }
+.today-alerts .notice, .today-alerts .weigh-reminder { margin: 0; }
 .calorie-card { border-radius: 25px; padding: 27px 29px 23px; background: var(--teal); color: #fff; box-shadow: 0 12px 35px #145c5412; position: relative; overflow: hidden; }
 .calorie-card::after { content: ''; position: absolute; width: 200px; height: 200px; border: 30px solid #ffffff04; border-radius: 50%; right: -70px; top: -65px; pointer-events: none; }
 .calorie-card-head { display: flex; align-items: center; justify-content: space-between; }
@@ -61,7 +65,7 @@
 .protein-strip strong { color: white; }
 .protein-track { width: 100%; height: 5px; background: #ffffff20; border-radius: 4px; overflow: hidden; }
 .protein-track > div { height: 100%; background: #d4e7b5; border-radius: 4px; }
-.today-side { display: grid; grid-template-rows: 1fr auto; gap: 15px; }
+.today-side { display: grid; grid-column: 2; grid-row: 1; grid-template-rows: 1fr auto; gap: 15px; }
 .goal-card { border: 1px solid #e0e5d6; background: #edf0e2; border-radius: 24px; padding: 27px 25px 19px; }
 .goal-card .eyebrow { font-size: 9px; letter-spacing: 1.4px; color: #71836b; }
 .goal-card h2 { font-size: 23px; color: var(--teal); line-height: 1.4; margin: 15px 0 20px; }
@@ -178,11 +182,41 @@
 .custom-ingredient { background: #eef2e6; border-radius: 15px; padding: 17px; margin: 15px 0; }
 .custom-ingredient .button { margin-top: 15px; }
 .onboarding { max-width: 750px; margin: 0 auto; padding: 35px 25px; }
-.onboarding-heading { margin: 35px 0 27px; }
-.onboarding-heading h1 { margin-top: 12px; font-size: clamp(35px, 5vw, 49px); }
-.onboarding-heading p { margin-top: 15px; color: var(--muted); font-size: 14px; }
 .onboarding-card { padding: 30px; }
-.onboarding-foot { text-align: center; color: #7a8775; font-size: 12px; margin-top: 25px; }
+.wizard-shell { max-width: 590px; min-height: 100dvh; padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); }
+.setup-brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.setup-brand > span { color: var(--muted); font-size: 12px; }
+.setup-progress { display: flex; justify-content: space-between; gap: 12px; padding: 0; margin: 0 0 23px; list-style: none; }
+.setup-progress li { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #7c887b; }
+.setup-progress li > span { display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; border-radius: 50%; background: #eff1e8; font-weight: 700; }
+.setup-progress .current { color: var(--teal); font-weight: 700; }
+.setup-progress .current > span { background: var(--teal); color: white; }
+.setup-progress .done > span { background: #deebdc; color: var(--teal); }
+.setup-heading { margin-bottom: 22px; }
+.setup-heading h1 { font-size: 27px; letter-spacing: -.9px; }
+.setup-heading h1:focus { outline: none; }
+.setup-heading p { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.activity-options, .goal-options { padding: 0; border: 0; margin: 0; min-width: 0; }
+.activity-options { display: grid; gap: 11px; }
+.activity-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px; border: 1px solid #dce2d5; border-radius: 15px; background: #fffefb; cursor: pointer; }
+.activity-option strong { display: block; font-size: 14px; color: #334c3e; }
+.activity-option small { display: block; font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+.activity-option input, .goal-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; z-index: 1; cursor: pointer; }
+.activity-option:has(input:checked) { border-color: var(--teal); background: #edf3e9; }
+.activity-option:has(input:focus-visible), .goal-option:has(input:focus-visible) { outline: 3px solid #8460b5; outline-offset: 3px; }
+.radio-indicator { width: 20px; height: 20px; border: 1px solid #a9b7a3; border-radius: 50%; flex-shrink: 0; }
+.activity-option input:checked ~ .radio-indicator { background: var(--teal); border: 5px solid var(--teal); box-shadow: inset 0 0 0 2px #fff; }
+.goal-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.goal-options legend { font-size: 12px; font-weight: 600; color: #4e6054; margin-bottom: 10px; }
+.goal-option { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 9px 6px; border: 1px solid #dce2d5; border-radius: 12px; color: #526653; font-size: 12px; cursor: pointer; text-align: center; }
+.goal-option:has(input:checked) { color: var(--teal); background: #e4eedd; border-color: #93b598; font-weight: 700; }
+.setup-form .calculation-preview { margin-top: 18px; padding: 16px; }
+.setup-form .preview-values { margin-top: 12px; }
+.setup-form .calculation-preview > small { margin-top: 12px; }
+.setup-form .checkbox { font-size: 12px; line-height: 1.5; margin-top: 16px; }
+.setup-account-note { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.5; color: #657762; margin-top: 13px; }
+.setup-account-note svg { flex-shrink: 0; }
+.setup-form .form-actions { position: sticky; bottom: 0; margin-top: 17px; padding-top: 10px; background: #fffefb; z-index: 1; }
 .calculation-preview { background: #edf2e5; border-radius: 17px; padding: 20px; margin-top: 25px; }
 .preview-values { display: flex; justify-content: space-between; gap: 12px; margin-top: 17px; }
 .preview-values strong { display: block; font-family: 'Manrope', sans-serif; font-size: 23px; color: var(--teal); letter-spacing: -.7px; }
@@ -314,7 +348,7 @@
   .main-area { margin-left: 175px; }
   .content { padding: 27px 24px; }
   .today-grid { grid-template-columns: 1fr; }
-  .today-side { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+  .today-side { grid-column: 1; grid-row: auto; grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
   .goal-card { padding: 20px; }
   .goal-card h2 { margin: 10px 0; font-size: 20px; }
   .goal-card .text-button { margin-top: 9px; }
@@ -400,7 +434,6 @@
   .profile-card, .account-card { padding: 21px; }
   .onboarding { padding: 27px 20px; }
   .onboarding-card { padding: 23px 20px; }
-  .onboarding-heading { margin-top: 30px; }
   .preview-values strong { font-size: 21px; }
 }
 @media (max-width: 370px) {
@@ -413,8 +446,69 @@
   .balance-details strong { font-size: 20px; }
   .balance-details p { font-size: 9px; }
   .form-grid { gap: 12px; }
-  .field input, .field select { font-size: 13px; padding: 10px; }
+  .field input, .field select { padding: 10px; }
   .preview-values { gap: 8px; }
   .preview-values strong { font-size: 18px; }
   .entry-info { min-width: 90px; }
+}
+@media (max-width: 700px) {
+  input, select, textarea, .field input, .field select, .search input, .gram-input input, .fish-yield input { font-size: 16px; }
+  .wizard-shell { padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
+  .setup-brand { margin-bottom: 18px; }
+  .setup-brand .brand { font-size: 25px; }
+  .setup-brand > span { font-size: 11px; }
+  .setup-progress { margin-bottom: 18px; gap: 8px; }
+  .setup-progress li { font-size: 11px; }
+  .setup-heading { margin-bottom: 18px; }
+  .setup-heading h1 { font-size: 24px; }
+  .setup-heading p { font-size: 12px; margin-top: 7px; }
+  .setup-form .form-grid { gap: 15px; }
+  .setup-form .field > label { font-size: 12px; }
+  .setup-form .field small { font-size: 11px; }
+  .activity-option { padding: 13px; }
+  .activity-option small { font-size: 11px; }
+  .goal-options { gap: 6px; }
+  .goal-option { font-size: 11px; }
+  .setup-form .preview-values strong { font-size: 20px; }
+  .setup-form .preview-values span { font-size: 10px; line-height: 1.4; }
+  .setup-form .calculation-preview .eyebrow { letter-spacing: 1px; }
+  .login-page { padding: max(24px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+  .login-layout { padding-top: 21px; gap: 20px; }
+  .login-intro > .eyebrow, .login-art, .login-card-icon, .login-benefits, .login-footer { display: none; }
+  .login-intro h1 { font-size: 30px; letter-spacing: -1.1px; margin-top: 0; }
+  .login-intro > p { margin-top: 10px; }
+  .login-card { padding: 23px 21px; }
+  .login-card h2 { font-size: 20px; }
+  .login-description { margin: 10px 0 19px; }
+  .login-divider { margin: 14px 0; }
+  .login-guest-note { font-size: 11px; margin-top: 16px; line-height: 1.5; }
+  .topbar { height: 65px; }
+  .content { padding-top: 20px; }
+  .today-page-title { margin-bottom: 18px; }
+  .today-page-title h1 { font-size: 28px; }
+  .today-page-title p { display: none; }
+  .today-grid { gap: 15px; }
+  .calorie-card { padding: 18px; }
+  .calorie-card-main { padding: 16px 0; gap: 20px; }
+  .calorie-ring { width: 132px; height: 132px; padding: 7px; }
+  .calorie-ring strong { font-size: 30px; }
+  .calorie-ring span { font-size: 11px; }
+  .calorie-ring .ring-leaf { margin-bottom: 3px; }
+  .calorie-ring .ring-leaf svg { width: 18px; }
+  .balance-details strong { font-size: 21px; }
+  .balance-details > div { margin: 11px 0; }
+  .balance-details p { display: none; }
+  .protein-strip { padding-top: 12px; row-gap: 8px; }
+  .meal-actions .section-heading { margin-bottom: 12px; }
+  .meal-buttons { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .meal-button { padding: 12px 7px; min-height: 94px; text-align: center; border-radius: 16px; }
+  .meal-button-top { justify-content: center; }
+  .meal-button-top > span:first-child { font-size: 26px; }
+  .meal-button > strong { margin-top: 7px; font-size: 13px; }
+  .meal-button > small, .meal-button .add-circle { display: none; }
+  .today-side { grid-template-columns: 1fr; }
+  .gentle-note { display: none; }
+}
+@media (max-width: 370px) {
+  .meal-button > strong { font-size: 12px; }
 }

@@ -1,25 +1,66 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
-async function onboard(page) {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click()
+async function fillBody(page) {
   await page.getByLabel('Your name (optional)').fill('Test')
   await page.getByLabel('Age', { exact: true }).fill('30')
   await page.getByLabel('Equation sex', { exact: true }).selectOption('male')
   await page.getByLabel('Height (cm)', { exact: true }).fill('180')
   await page.getByLabel('Current weight (kg)', { exact: true }).fill('80')
+}
+
+async function onboard(page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click()
+  await fillBody(page)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await page.getByRole('radio', { name: /Moderately active/ }).check()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   await page.getByLabel('Goal weight (kg)', { exact: true }).fill('75')
-  await page.getByLabel('Daily activity', { exact: true }).selectOption('moderate')
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Let’s start tracking' }).click()
   await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
 }
 
+test('phone setup has short screens, readable controls, and reachable daily actions', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Phone viewport checks')
+  const originalSize = page.viewportSize()
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Continue as guest', exact: true })).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: 'Continue as guest', exact: true }).click()
+  for (const size of [originalSize, { width: 360, height: 740 }, { width: 320, height: 667 }]) {
+    await page.setViewportSize(size)
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    const sizes = await page.locator('.setup-form input, .setup-form select').evaluateAll(elements => elements.map(element => parseFloat(getComputedStyle(element).fontSize)))
+    expect(sizes.every(size => size >= 16)).toBe(true)
+  }
+  await page.setViewportSize(originalSize)
+  await fillBody(page)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeInViewport({ ratio: 1 })
+  await page.getByRole('radio', { name: /Moderately active/ }).check()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByLabel('Current weight (kg)', { exact: true })).toHaveValue('80')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('radio', { name: /Moderately active/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await page.getByLabel('Goal weight (kg)', { exact: true }).fill('75')
+  await page.getByRole('checkbox').check()
+  await expect(page.getByRole('button', { name: 'Let’s start tracking' })).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: 'Let’s start tracking' }).click()
+  await expect(page.getByRole('heading', { name: /Hey Test/ })).toBeVisible()
+  const snack = await page.getByRole('button', { name: /Snack A little pick-me-up/ }).boundingBox()
+  const navigation = await page.locator('.bottom-nav').boundingBox()
+  expect(snack.y + snack.height).toBeLessThanOrEqual(navigation.y)
+})
+
 test('onboarding, adjusted food, history, profile, and retained snapshots', async ({ page }, testInfo) => {
   await onboard(page)
   await page.getByRole('button', { name: /Breakfast Start something good/ }).click()
+  if (testInfo.project.name !== 'desktop') await expect(page.locator('.search input')).toHaveCSS('font-size', '16px')
   await page.getByRole('button', { name: /^Boiled egg plate/ }).click()
+  if (testInfo.project.name !== 'desktop') await expect(page.getByLabel('Sourdough bread grams', { exact: true })).toHaveCSS('font-size', '16px')
   await page.getByLabel('Sourdough bread grams', { exact: true }).fill('40')
   await page.getByRole('button', { name: 'Add to my day' }).click()
   await expect(page.getByRole('button', { name: /Boiled egg plate breakfast/ })).toBeVisible()

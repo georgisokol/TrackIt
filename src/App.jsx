@@ -218,11 +218,9 @@ export default function App() {
 
   if (!tracker.ready) return <main className="startup"><div className="brand"><Leaf size={28} />BiteDay<span className="brand-dot">.</span></div><div className="loading-leaf"><Leaf size={42} /></div><h1>A little balance is on its way.</h1><p>Opening your private space…</p><ErrorMessage>{error}</ErrorMessage>{error && <Button onClick={tracker.retry}>Try connecting again</Button>}</main>
 
-  if (!tracker.profile) return <main className="onboarding">
-    <div className="brand"><Leaf size={26} />BiteDay<span className="brand-dot">.</span></div>
-    <div className="onboarding-heading"><span className="eyebrow">ONE BITE AT A TIME</span><h1>Your day.<br />A little more balanced.</h1><p>Tell us a little about yourself. We’ll take care of the numbers.</p></div>
+  if (!tracker.profile) return <main className="onboarding wizard-shell">
+    <header className="setup-brand"><div className="brand"><Leaf size={26} />BiteDay<span className="brand-dot">.</span></div><span>Quick setup</span></header>
     <section className="card onboarding-card"><ProfileForm isGuest={tracker.user.isAnonymous} initialName={tracker.user.displayName || ''} onSave={input => { tracker.saveProfile(input); navigate('today') }} /><ErrorMessage>{error}</ErrorMessage></section>
-    <p className="onboarding-foot">No perfect days needed. Just a place to start.</p>
   </main>
 
   if (calculationError) return <main className="onboarding"><h1>Let’s fix your profile</h1><ErrorMessage>{calculationError}</ErrorMessage><ProfileForm profile={tracker.profile} onSave={tracker.saveProfile} /></main>
@@ -243,18 +241,22 @@ export default function App() {
           catch (exception) { setUiError(`Could not update: ${exception.message}`) }
         }}>Refresh app</Button></div>}
         {tab === 'today' && <>
-          <div className="page-title"><span className="eyebrow">{dateLabel(today, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</span><h1>{tracker.profile.name ? `Hey ${tracker.profile.name},` : 'Hello, you.'} <span className="wave" aria-hidden="true">☀️</span></h1><p>Let’s make room for a good day.</p></div>
+          <div className="page-title today-page-title"><span className="eyebrow">{dateLabel(today, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</span><h1>{tracker.profile.name ? `Hey ${tracker.profile.name},` : 'Hello, you.'} <span className="wave" aria-hidden="true">☀️</span></h1><p>Let’s make room for a good day.</p></div>
           <div className="today-grid">
             <CalorieCard calculation={calculation} consumed={consumed} />
+            {(calculation.warnings.length > 0 || reminderDue) && <div className="today-alerts full-width">
+              {calculation.warnings.length > 0 && <div className="notice warning-notice"><span>{calculation.warnings.join(' ')} Forecasts are paused.</span><Button className="text-button" onClick={() => navigate('profile')}>Review</Button></div>}
+              {reminderDue && <section className="weigh-reminder"><span className="reminder-icon" aria-hidden="true">⚖️</span><div><strong>A little weekly check-in?</strong><p>Your {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][tracker.profile.reminderDay]} weigh-in is due.</p></div><Button className="compact" onClick={() => weigh()}>Add weight</Button><Button className="icon-button" aria-label="Snooze weigh-in until tomorrow" onClick={() => perform(() => tracker.saveReminder(scheduled, 'snooze', shiftDate(today, 1)))}><X size={17} /></Button></section>}
+            </div>}
+            <div className="meal-actions full-width">
+              <div className="section-heading"><h2>What’s on the menu?</h2><span className="muted small">Tap, tweak, enjoy.</span></div>
+              <div className="meal-buttons">{slots.map(slot => <button type="button" key={slot.id} className={`meal-button ${slot.color}`} aria-label={`${slot.name} ${slot.hint}`} onClick={() => openPicker(slot.id)}><span className="meal-button-top"><span aria-hidden="true">{slot.emoji}</span><span className="add-circle"><Plus size={18} /></span></span><strong>{slot.name}</strong><small>{slot.hint}</small></button>)}</div>
+            </div>
             <div className="today-side">
               <section className="goal-card"><span className="eyebrow"><TrendingUp size={16} /> THE BIGGER PICTURE</span><h2>{tracker.profile.mode === 'loss' ? 'A little lighter.' : tracker.profile.mode === 'gain' ? 'A little stronger.' : 'Finding your balance.'}</h2><div className="goal-numbers"><span>{tracker.profile.weight}<small> kg now</small></span><ArrowRight size={19} /><span>{tracker.profile.mode === 'maintain' ? tracker.profile.weight : tracker.profile.goalWeight}<small> kg goal</small></span></div><Button className="text-button" onClick={() => navigate('progress')}>See your journey<ArrowRight size={16} /></Button></section>
               <section className="gentle-note"><Sparkles size={23} /><p>You don’t need a perfect day.<br /><strong>Just an honest one.</strong></p></section>
             </div>
           </div>
-          {calculation.warnings.length > 0 && <div className="notice warning-notice"><span>{calculation.warnings.join(' ')} Forecasts are paused.</span><Button className="text-button" onClick={() => navigate('profile')}>Review</Button></div>}
-          {reminderDue && <section className="weigh-reminder"><span className="reminder-icon" aria-hidden="true">⚖️</span><div><strong>A little weekly check-in?</strong><p>Your {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][tracker.profile.reminderDay]} weigh-in is due.</p></div><Button className="compact" onClick={() => weigh()}>Add weight</Button><Button className="icon-button" aria-label="Snooze weigh-in until tomorrow" onClick={() => perform(() => tracker.saveReminder(scheduled, 'snooze', shiftDate(today, 1)))}><X size={17} /></Button></section>}
-          <div className="section-heading"><h2>What’s on the menu?</h2><span className="muted small">Tap, tweak, enjoy.</span></div>
-          <div className="meal-buttons">{slots.map(slot => <button type="button" key={slot.id} className={`meal-button ${slot.color}`} onClick={() => openPicker(slot.id)}><span className="meal-button-top"><span aria-hidden="true">{slot.emoji}</span><span className="add-circle"><Plus size={18} /></span></span><strong>{slot.name}</strong><small>{slot.hint}</small></button>)}</div>
           <div className="section-heading"><h2>Today’s bites <span className="count-pill">{todayEntries.length}</span></h2><span className="muted small">Based on logged food</span></div>
           {todayEntries.length ? <section className="card"><EntryList entries={todayEntries} onEdit={editEntry} onDelete={confirmDeleteEntry} onRepeat={repeatEntry} /></section> : <section className="card"><Empty title="A fresh plate, a fresh day.">Your meals will show up here. Start with something you love.</Empty></section>}
         </>}
