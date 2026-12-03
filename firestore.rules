@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validDate(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    function validCalculation(value) {
+      return value is map && value.target is number && value.target > 0
+        && value.maintenance is number && value.maintenance > 0
+        && value.proteinTarget is number && value.proteinTarget >= 0;
+    }
+    function validMeal(value) {
+      return value is map && value.name is string && value.name.size() > 0 && value.name.size() <= 120
+        && value.type in ['quick', 'recipe']
+        && ((value.type == 'quick' && value.kcal is number && value.kcal >= 0
+          && (value.protein == null || (value.protein is number && value.protein >= 0)))
+          || (value.type == 'recipe' && value.servings is number && value.servings > 0
+          && value.ingredients is list && value.ingredients.size() > 0 && value.ingredients.size() <= 60));
+    }
+    match /users/{uid}/settings/profile {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && request.resource.data.keys().hasAll(
+        ['age', 'height', 'weight', 'sex', 'activity', 'mode', 'pace', 'timezone', 'goalWeight'])
+        && request.resource.data.age is number && request.resource.data.age >= 18 && request.resource.data.age <= 120
+        && request.resource.data.height is number && request.resource.data.height >= 100 && request.resource.data.height <= 250
+        && request.resource.data.weight is number && request.resource.data.weight >= 30 && request.resource.data.weight <= 350
+        && request.resource.data.sex in ['male', 'female']
+        && request.resource.data.activity in ['sedentary', 'light', 'moderate', 'very']
+        && request.resource.data.mode in ['loss', 'gain', 'maintain']
+        && request.resource.data.pace in ['gentle', 'moderate']
+        && request.resource.data.goalWeight is number && request.resource.data.goalWeight > 0
+        && request.resource.data.timezone is string && request.resource.data.timezone.size() <= 80;
+    }
+    match /users/{uid}/meals/{id} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && validMeal(request.resource.data);
+    }
+    match /users/{uid}/ingredients/{id} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && request.resource.data.name is string
+        && request.resource.data.kcalPer100 is number && request.resource.data.kcalPer100 >= 0
+        && (request.resource.data.proteinPer100 == null
+          || (request.resource.data.proteinPer100 is number && request.resource.data.proteinPer100 >= 0));
+    }
+    match /users/{uid}/entries/{id} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && validDate(request.resource.data.date)
+        && request.resource.data.slot in ['breakfast', 'lunch', 'dinner', 'snack']
+        && validMeal(request.resource.data.meal)
+        && request.resource.data.kcal is number && request.resource.data.kcal >= 0
+        && request.resource.data.protein is number && request.resource.data.protein >= 0
+        && request.resource.data.proteinComplete is bool
+        && request.resource.data.createdAt is number;
+    }
+    match /users/{uid}/days/{id} {
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && validDate(id)
+        && request.resource.data.date == id && validCalculation(request.resource.data.calculation);
+    }
+    match /users/{uid}/revisions/{id} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validDate(request.resource.data.effectiveDate)
+        && request.resource.data.createdAt is number && validCalculation(request.resource.data.calculation);
+    }
+    match /users/{uid}/weights/{id} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && validDate(id) && request.resource.data.date == id
+        && request.resource.data.weight is number && request.resource.data.weight >= 30 && request.resource.data.weight <= 350;
+    }
+    match /users/{uid}/reminders/{id} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid) && validDate(id) && request.resource.data.date == id
+        && request.resource.data.status in ['snooze', 'skip'] && request.resource.data.until is string;
+    }
+  }
+}
