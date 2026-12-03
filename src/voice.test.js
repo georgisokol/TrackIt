@@ -7,6 +7,63 @@ import { nutrition } from './domain'
 const foods = foodLibrary()
 
 describe('free meal text matching', () => {
+  it('treats three eggs omelette as one recipe with three eggs, not extra omelette food', () => {
+    const text = 'I ate three eggs omelette and all the other stuff'
+    const matches = findMeals(text, STARTER_MEALS, foods)
+    expect(matches.map(match => match.meal.id)).toEqual(['omelette'])
+    const draft = reviewRecipe(matches[0], text, foods)
+    const eggs = draft.rows.filter(row => row.family === 'egg')
+    expect(eggs).toHaveLength(1)
+    expect(eggs[0]).toMatchObject({ grams: '150', food: { id: 'egg' } })
+    expect(draft.rows).toHaveLength(STARTER_MEALS.find(meal => meal.id === 'omelette').ingredients.length)
+    expect(draft.quantityNeedsReview).toBe(false)
+    expect(() => reviewMeal(draft.rows, draft.name)).not.toThrow()
+    expect(nutrition(reviewMeal(draft.rows, draft.name)).kcal).toBeCloseTo(nutrition(matches[0].meal).kcal - 71.5)
+  })
+  it('keeps each spoken quantity in a multi-food phrase', () => {
+    const rows = parseFoods('three eggs twenty grams parmesan two slices of bread', foods)
+    expect(rows.map(row => [row.family, row.grams])).toEqual([['egg', '150'], ['parmesan', '20'], ['bread', '80']])
+    expect(() => reviewMeal(rows, 'Breakfast')).not.toThrow()
+  })
+  it('overrides omelette eggs and bread while retaining unquantified recipe ingredients', () => {
+    const text = 'omelette made with three eggs and parmesan and two slices of bread'
+    const draft = reviewRecipe(findMeals(text, STARTER_MEALS, foods)[0], text, foods)
+    expect(draft.rows.filter(row => row.family === 'egg')).toHaveLength(1)
+    expect(draft.rows.find(row => row.family === 'egg').grams).toBe('150')
+    expect(draft.rows.find(row => row.family === 'parmesan').grams).toBe('20')
+    expect(draft.rows.find(row => row.family === 'bread').grams).toBe('80')
+    expect(() => reviewMeal(draft.rows, draft.name)).not.toThrow()
+  })
+  it('distinguishes three omelettes from one omelette made with three eggs', () => {
+    const text = 'three omelettes'
+    const draft = reviewRecipe(findMeals(text, STARTER_MEALS, foods)[0], text, foods)
+    expect(draft.rows.find(row => row.family === 'egg').grams).toBe('600')
+  })
+  it('uses large-egg count weights without asking for grams but still checks weighed egg preparation', () => {
+    const count = parseFoods('three eggs', foods)[0]
+    expect(count).toMatchObject({ grams: '150', food: { id: 'egg' } })
+    expect(parseFoods('150 grams eggs', foods)[0].food).toBeNull()
+  })
+  it('keeps ambiguous grouped weights unresolved even for a saved recipe', () => {
+    const text = 'tava oriz chicken rice 350 grams'
+    const draft = reviewRecipe(findMeals(text, STARTER_MEALS, foods)[0], text, foods)
+    expect(draft.rows.filter(row => ['chicken', 'rice'].includes(row.family)).map(row => row.grams)).toEqual(['', ''])
+    expect(() => reviewMeal(draft.rows, draft.name)).toThrow('grams')
+  })
+  it('keeps recipe nutrient snapshots when a count changes after food nutrition was edited', () => {
+    const edited = foodLibrary([{ id: 'egg', kcalPer100: 200 }])
+    const text = 'three egg omelet'
+    const draft = reviewRecipe(findMeals(text, STARTER_MEALS, edited)[0], text, edited)
+    expect(draft.rows.find(row => row.family === 'egg')).toMatchObject({ grams: '150', food: { kcalPer100: 143 } })
+  })
+  it('removes explicitly omitted sides and oil rather than retaining recipe defaults', () => {
+    const text = 'three eggs in an omelette without bread and no oil'
+    const draft = reviewRecipe(findMeals(text, STARTER_MEALS, foods)[0], text, foods)
+    expect(draft.rows.find(row => row.family === 'egg').grams).toBe('150')
+    expect(draft.rows.some(row => ['bread', 'oil', 'sunflower'].includes(row.family))).toBe(false)
+    expect(draft.rows.find(row => row.family === 'butter').grams).toBe('20')
+    expect(() => reviewMeal(draft.rows, draft.name)).not.toThrow()
+  })
   it('uses total grams rather than multiplying the turkey slice count', () => {
     const rows = parseFoods('I ate two slices of turkey approximately 350 grams and one large fries approximately 200 grams made', foods)
     expect(rows).toHaveLength(2)

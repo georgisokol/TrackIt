@@ -19,6 +19,7 @@ export default function VoiceMeal({ foods, meals, initialFood, today, needsHisto
   const [listening, setListening] = useState(false)
   const [error, setError] = useState('')
   const [choices, setChoices] = useState(null)
+  const [selectedRecipe, setSelectedRecipe] = useState('')
   const [draft, setDraft] = useState(() => initialFood ? { name: initialFood.name, rows: [ingredientRow({ ...initialFood, grams: 100 }, foods)] } : null)
   const recognition = useRef(null)
   const slot = text.match(/\b(breakfast|lunch|dinner|snack)\b/i)?.[1].toLowerCase() || 'lunch'
@@ -67,29 +68,31 @@ export default function VoiceMeal({ foods, meals, initialFood, today, needsHisto
     try { recognition.current?.stop() }
     catch (exception) { setListening(false); setError(`Could not finish recording: ${exception.message}`) }
   }
-  const back = () => { setDraft(null); setChoices(null); setError('') }
+  const spokenDraft = () => ({ name: 'My spoken meal', rows: parseFoods(text, foods) })
+  const back = () => { setDraft(null); setChoices(null); setSelectedRecipe(''); setError('') }
   if (draft?.quick) return <>
     <Button className="text-button" onClick={back}><ArrowLeft size={16} /> Back to what I said</Button>
     <p className="recipe-note">This saved meal has total calories, not an ingredient breakdown.</p>
     <PortionForm source={draft.quick} initialDate={today} initialSlot={slot} today={today} needsHistoricalTarget={needsHistoricalTarget} onSave={onSave} onCancel={onCancel} />
   </>
-  if (draft) return <FoodReview foods={foods} draft={draft} initialSlot={slot} today={today} transcript={text} onSave={onSave} onCancel={onCancel} onBack={initialFood ? null : back} />
-  if (choices) return <>
-    <p className="recipe-note">Is this your usual saved meal? It includes all stored ingredients, even ones you did not say. Review and edit them before logging.</p>
-    {choices.map(match => {
-      const proposed = reviewRecipe(match, text, foods)
-      const quickHasExtras = proposed.quick && (proposed.rows.length > 0 || proposed.quantityNeedsReview)
-      return <section className="recipe-choice" key={match.meal.id}>
-        <strong>{match.meal.name}</strong>
-        <p>{match.meal.type === 'recipe' ? match.meal.ingredients.map(item => item.name).join(', ') : 'Saved calories per serving; no ingredient breakdown.'}</p>
-        <small>{rounded(nutrition(match.meal).kcal)} kcal / default serving · editable estimate</small>
-        {quickHasExtras && <p className="warning">Additional foods/weights were heard. Log this calorie-only meal separately, or build the spoken foods below; nothing has been discarded or logged.</p>}
-        <Button className="secondary full-width" disabled={quickHasExtras} onClick={() => setDraft(proposed)}>Use usual recipe</Button>
-      </section>
-    })}
-    <Button className="full-width" onClick={() => setDraft({ name: 'My spoken meal', rows: parseFoods(text, foods) })}>Build from spoken foods instead</Button>
-    <Button className="text-button" onClick={back}><ArrowLeft size={16} /> Edit what I said</Button>
-  </>
+  if (draft) return <FoodReview key={draft.sourceId || 'spoken'} foods={foods} draft={draft} initialSlot={slot} today={today} transcript={text} onSave={onSave} onCancel={onCancel} onBack={initialFood ? null : back} onUseSpoken={draft.sourceId ? () => setDraft(spokenDraft()) : null} />
+  if (choices) {
+    const match = choices.find(item => item.meal.id === selectedRecipe)
+    const proposed = match ? reviewRecipe(match, text, foods) : null
+    const quickHasExtras = proposed?.quick && (proposed.rows.length > 0 || proposed.quantityNeedsReview)
+    return <>
+      <p className="recipe-note">Select a saved recipe to review, or use only the foods you said.</p>
+      <Field label="Saved recipe" value={selectedRecipe} onChange={e => setSelectedRecipe(e.target.value)}>
+        <option value="">Choose your recipe</option>
+        {choices.map(item => <option key={item.meal.id} value={item.meal.id}>{item.meal.name}</option>)}
+      </Field>
+      {match && <p className="muted small">{rounded(nutrition(match.meal).kcal)} kcal / default serving · editable estimate</p>}
+      {quickHasExtras && <p className="warning">Additional foods/weights were heard. Log this calorie-only meal separately, or build the spoken foods below; nothing has been discarded or logged.</p>}
+      <Button className="full-width" disabled={!proposed || quickHasExtras} onClick={() => setDraft(proposed)}>Review selected recipe</Button>
+      <Button className="secondary full-width" onClick={() => setDraft(spokenDraft())}>Use only spoken foods</Button>
+      <Button className="text-button" onClick={back}><ArrowLeft size={16} /> Edit what I said</Button>
+    </>
+  }
   return <>
     <div className="voice-intro"><p>Tell us what you ate, in English. Foods, quantities, and preparation are reviewed before anything is logged.</p>
       <Button className={`voice-mic ${listening ? 'listening' : ''}`} onClick={listening ? stop : start}>{listening ? <Square size={20} /> : <Mic size={20} />}{listening ? 'Stop listening' : 'Start microphone'}</Button>
@@ -100,13 +103,19 @@ export default function VoiceMeal({ foods, meals, initialFood, today, needsHisto
     <ErrorMessage>{error}</ErrorMessage>
     <div className="form-actions"><Button className="secondary" onClick={onCancel}>Discard</Button><Button disabled={listening || !text.trim()} onClick={() => {
       const matches = findMeals(text, meals, foods)
-      if (matches.length) setChoices(matches)
-      else setDraft({ name: 'My spoken meal', rows: parseFoods(text, foods) })
+      if (matches.length === 1) {
+        const proposed = reviewRecipe(matches[0], text, foods)
+        if (proposed.quick && (proposed.rows.length > 0 || proposed.quantityNeedsReview)) {
+          setChoices(matches)
+          setSelectedRecipe(matches[0].meal.id)
+        } else setDraft(proposed)
+      } else if (matches.length) setChoices(matches)
+      else setDraft(spokenDraft())
     }}>Review ingredients</Button></div>
   </>
 }
 
-function FoodReview({ foods, draft, initialSlot, today, transcript, onSave, onCancel, onBack }) {
+function FoodReview({ foods, draft, initialSlot, today, transcript, onSave, onCancel, onBack, onUseSpoken }) {
   const [rows, setRows] = useState(() => draft.rows.map(row => ({ ...row, key: crypto.randomUUID() })))
   const [name, setName] = useState(draft.name)
   const [slot, setSlot] = useState(initialSlot)
@@ -135,12 +144,15 @@ function FoodReview({ foods, draft, initialSlot, today, transcript, onSave, onCa
     } catch (exception) { setError(exception.message) }
   }}>
     {onBack && <Button className="text-button" onClick={onBack}><ArrowLeft size={16} /> Edit what I said</Button>}
+    {draft.sourceId && <p className="recipe-note">Matched your saved {draft.name}. Spoken quantities replace matching ingredients; other items use your usual portions. Remove anything you did not eat.</p>}
+    {onUseSpoken && <Button className="text-button" onClick={onUseSpoken}>Use only spoken foods</Button>}
     {transcript && <details className="voice-heard"><summary>What we heard</summary><p>{transcript}</p></details>}
-    {draft.note && <p className="recipe-note">{draft.note}</p>}
+    {draft.note && <details className="voice-heard"><summary>Default recipe notes</summary><p>{draft.note}</p></details>}
     <div className="portion-total"><div><strong>{ingredients.length ? rounded(summary.kcal) : '—'} <small>kcal</small></strong><p>{problems.length ? 'Subtotal of resolved ingredients · confirm remaining items' : `${rounded(summary.protein)} g protein${summary.proteinComplete ? '' : ' (incomplete)'}`}</p></div><span className="estimate-badge">Estimate</span></div>
     <div className="form-grid voice-meal-details"><Field label="Meal name" maxLength={120} required value={name} onChange={e => setName(e.target.value)} /><Field label="Meal slot" value={slot} onChange={e => setSlot(e.target.value)}>{['breakfast', 'lunch', 'dinner', 'snack'].map(item => <option key={item}>{item}</option>)}</Field></div>
     {rows.map((row, index) => <section className="voice-food-row" key={row.key}>
       <div className="section-heading"><h3>{row.food?.name || `Heard: ${row.label}`}</h3><Button className="icon-button danger" aria-label={`Remove ingredient ${index + 1}`} onClick={() => setRows(previous => previous.filter(item => item.key !== row.key))}><Trash2 size={17} /></Button></div>
+      {row.quantityNote && <p className="muted small">{row.quantityNote}</p>}
       {row.issue && (!row.food || !row.grams) && <p className="warning">{row.issue}</p>}
       <div className="form-grid">
         <Field label={`Food ${index + 1}`} required value={row.food?.id || ''} onChange={e => {
@@ -150,14 +162,14 @@ function FoodReview({ foods, draft, initialSlot, today, transcript, onSave, onCa
             else change(row.key, { food: null })
             return
           }
-          change(row.key, { food, family: food.family, isFish: food.isFish, weightKind: food.isFish ? row.isFish ? row.weightKind : '' : 'edible' })
+          change(row.key, { food, family: food.family, isFish: food.isFish, weightKind: food.isFish ? row.isFish ? row.weightKind : '' : 'edible', quantityNote: '' })
         }}>
           <option value="">Choose food / preparation</option>
           {row.food && !foods.some(food => food.id === row.food.id) && <option value={row.food.id}>{row.food.name} (saved recipe)</option>}
           {row.options.length > 0 && <optgroup label="Likely matches">{row.options.map(food => <option key={food.id} value={food.id}>{food.name}</option>)}</optgroup>}
           <optgroup label="All foods">{foods.filter(food => !row.options.some(item => item.id === food.id)).map(food => <option key={food.id} value={food.id}>{food.name}</option>)}</optgroup>
         </Field>
-        <Field label={`Grams ${index + 1}`} type="number" inputMode="decimal" min="0.1" step="0.1" required value={row.grams} onChange={e => change(row.key, { grams: e.target.value })} />
+        <Field label={`Grams ${index + 1}`} type="number" inputMode="decimal" min="0.1" step="0.1" required value={row.grams} onChange={e => change(row.key, { grams: e.target.value, quantityNote: '' })} />
       </div>
       {row.food && <p className="muted small">{row.food.basis} · {rounded(row.food.kcalPer100)} kcal / 100 g · {row.food.source}</p>}
       {row.isFish && <div className="form-grid fish-review">

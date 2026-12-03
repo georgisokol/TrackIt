@@ -60,7 +60,6 @@ test('recognized English speech offers a usual recipe with editable ingredients 
   await expect(page.getByLabel('What I ate', { exact: true })).toHaveValue('Greek yogurt with walnuts and 200 grams fries')
   expect(await page.evaluate(() => window.testRecognitionLanguage)).toBe('en-US')
   await page.getByRole('button', { name: 'Review ingredients' }).click()
-  await page.getByRole('button', { name: 'Use usual recipe' }).click()
   await expect(page.getByRole('heading', { name: 'Honey / agave', exact: true })).toBeVisible()
   await expect(page.getByLabel('Grams 5', { exact: true })).toHaveValue('200')
   await page.getByLabel('Grams 1', { exact: true }).fill('150')
@@ -68,6 +67,23 @@ test('recognized English speech offers a usual recipe with editable ingredients 
   await page.getByRole('button', { name: 'Add to my day' }).click()
   await expect(page.getByRole('button', { name: /Yogurt, walnuts & banana lunch/ })).toBeVisible()
   expect(await page.evaluate(() => window.testRecognitionAborted)).toBe(true)
+})
+
+test('three eggs omelette opens one recipe with automatic grams and persists the reviewed portion', async ({ page }) => {
+  await onboard(page)
+  await page.getByRole('button', { name: 'Log a meal by voice' }).click()
+  await page.getByLabel('What I ate', { exact: true }).fill('For breakfast I ate three eggs omelette twenty grams parmesan two slices of bread')
+  await page.getByRole('button', { name: 'Review ingredients' }).click()
+  await expect(page.getByLabel('Grams 1', { exact: true })).toHaveValue('150')
+  await expect(page.getByLabel('Food 1', { exact: true })).toHaveValue('egg')
+  await expect(page.getByText(/Estimated 3 eggs: 150 g/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to my day' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Add to my day' }).click()
+  await expect(page.getByRole('button', { name: /Omelette plate breakfast/ })).toBeVisible()
+  await expect(page.getByText('Saved to cloud', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: /Omelette plate breakfast/ }).click()
+  await expect(page.getByRole('spinbutton', { name: /eggs?.* grams$/i })).toHaveValue('150')
 })
 
 test('individual foods are editable and manual portions preserve previous log snapshots', async ({ page }) => {

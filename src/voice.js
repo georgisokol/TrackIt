@@ -7,6 +7,7 @@ const numbers = Object.fromEntries([
 const numberPattern = new RegExp(`\\b(?:${Object.keys(numbers).join('|')})(?:[\\s-]+(?:${Object.keys(numbers).join('|')}|hundred|thousand|and|point))*\\b`, 'g')
 const massPattern = /(\d+(?:\.\d+)?)\s*(kilograms?|kilos?|kg|grams?|g)\b/g
 const recipeAliases = {
+  omelette: ['omelette', 'omelet', 'omelettes', 'omelets', 'omelette plates', 'omelet plate', 'omelet plates'],
   tava: ['tava oriz', 'tava rice', 'tava or rice'],
   yogurt: ['greek yogurt with walnuts', 'greek yoghurt with walnuts', 'yogurt with walnuts', 'yoghurt with walnuts', 'my yogurt'],
   'toto-salad': ['toto salad', 'toto chicken salad', 'toto'],
@@ -41,7 +42,7 @@ function escape(text) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
 function phrasePattern(phrase) { return new RegExp(`\\b${escape(phrase)}\\b`, 'g') }
 function meaningful(text) {
   return text.replace(/\bno (?:added )?(?:oil|fat|butter)\b/g, '')
-    .replace(/\b(?:i|ate|had|eat|have|for|breakfast|lunch|dinner|snack|my|usual|some|the|a|an|and|with|of|approximately|approx|about|around|roughly|large|medium|small|made|raw|dry|cooked|prepared|roasted|baked|boiled|fried|grilled|fillets?|whole|edible|meat|protein|grams?|g|kilograms?|kilos?|kg|tablespoons?|teaspoons?|tbsp|tsp|milliliters?|ml|slices?|pieces?|servings?|portions?)\b/g, '')
+    .replace(/\b(?:i|ate|had|eat|have|for|in|into|as|breakfast|lunch|dinner|snack|my|usual|some|the|a|an|and|with|of|approximately|approx|about|around|roughly|large|medium|small|made|raw|dry|cooked|prepared|roasted|baked|boiled|fried|grilled|scrambled|omelettes?|omelets?|fillets?|whole|edible|meat|protein|grams?|g|kilograms?|kilos?|kg|tablespoons?|teaspoons?|tbsp|tsp|milliliters?|ml|slices?|pieces?|servings?|portions?)\b/g, '')
     .replace(/\d+(?:\.\d+)?/g, '').replace(/[.,;+]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
@@ -77,13 +78,51 @@ function mentions(text, foods) {
   return selected.sort((a, b) => a.start - b.start)
 }
 
+function linkedQuantity(clause, match) {
+  const before = clause.slice(0, match.start)
+  const after = clause.slice(match.end)
+  return /\b\d+(?:\.\d+)?(?:\s*(?:grams?|g|kilograms?|kg|tablespoons?|teaspoons?|tbsp|tsp|slices?|pieces?|large|medium|small|of))*\s*$/.test(before)
+    || /^\s*(?:(?:approximately|approx|about|around)\s+)?\d+(?:\.\d+)?\b/.test(after)
+}
+
+function foodClauses(clause, found) {
+  const amounts = [...clause.matchAll(/\d+(?:\.\d+)?/g)]
+  if (amounts.length === 1 && amounts[0].index >= found.at(-1).end) return null
+  const clauses = []
+  let start = 0
+  for (let index = 0; index < found.length - 1; index++) {
+    const current = found[index]
+    const next = found[index + 1]
+    const gap = clause.slice(current.end, next.start)
+    if (meaningful(gap)) return null
+    const quantities = [...gap.matchAll(/\d+(?:\.\d+)?/g)]
+    let end = next.start
+    // A second amount, or an amount after an already quantified food, starts the next food.
+    if (quantities.length > 1 || quantities.length && /\d/.test(clause.slice(start, current.start))) {
+      end = current.end + quantities.at(-1).index
+    } else if (!quantities.length) {
+      const preparation = gap.match(/\b(raw|dry|cooked|prepared|roasted|baked|boiled|fried|grilled)\s*$/)
+      if (preparation) end = current.end + preparation.index
+    }
+    clauses.push(clause.slice(start, end))
+    start = end
+  }
+  clauses.push(clause.slice(start))
+  return clauses
+}
+
 export function parseFoods(text, foods) {
   const rows = []
   for (const clause of normalizeSpeech(text.replace(/\n/g, ',')).split(/[,;+]|\band\b|\bwith\b/).filter(Boolean)) {
-    const found = mentions(clause.replace(/\bno (?:added )?(?:oil|fat|butter)\b/g, ''), foods)
+    const found = mentions(clause.replace(/\bno (?:added )?(?:oil|fat|butter)\b/g, match => ' '.repeat(match.length)), foods)
     if (found.length > 1) {
+      const clauses = foodClauses(clause, found)
+      if (clauses) {
+        rows.push(...clauses.flatMap(part => parseFoods(part, foods)))
+        continue
+      }
       const separated = parseFoods(found.map(match => match.phrase).join(' and '), foods)
-      rows.push(...separated.map(row => ({ ...row, grams: '', issue: 'Several foods were heard together. Confirm each food and its grams.' })))
+      rows.push(...separated.map(row => ({ ...row, grams: '', hasQuantity: /\d/.test(clause), issue: 'Several foods were heard together. Confirm each food and its grams.' })))
       const remainder = found.reduce((value, match) => value.replace(phrasePattern(match.phrase), ''), clause)
       if (meaningful(remainder)) rows.push(...parseFoods(meaningful(remainder), foods))
       continue
@@ -101,21 +140,33 @@ export function parseFoods(text, foods) {
     let options = foods.filter(food => match.families.includes(food.family) && [food.name, ...food.aliases].map(normalizeSpeech).includes(match.phrase))
     const preparation = /\b(raw|dry)\b/.test(clause) ? 'raw' : /\b(deli|smoked)\b/.test(clause) ? 'as-served' : /\b(cooked|prepared|roasted|baked|boiled|fried|grilled)\b/.test(clause) ? 'cooked' : null
     if (preparation) options = options.filter(food => food.preparation === preparation)
-    const food = options.length === 1 ? options[0] : null
+    const hasMass = [...clause.matchAll(massPattern)].length > 0
+    const eggCooking = match.families.length === 1 && match.family === 'egg' && /\b(omelettes?|omelets?|scrambled|fried)\b/.test(clause)
+    let food = options.length === 1 ? options[0] : null
+    if (!hasMass && linkedQuantity(clause, match) && match.families.length === 1 && match.family === 'egg' && (!preparation || eggCooking)) {
+      const rawOptions = (eggCooking ? foods.filter(item => item.family === 'egg') : options).filter(item => item.preparation === 'raw')
+      food = rawOptions.length === 1 ? rawOptions[0] : null
+    }
     const family = food?.family || (match.families.length === 1 ? match.family : '')
     const isFish = options.some(item => item.isFish)
-    const needsOil = /\bfried\b/.test(clause) && !/\bno (?:added )?(?:oil|fat|butter)\b/.test(clause)
-      && (isFish || match.families.some(value => ['chicken', 'turkey', 'veal', 'pork', 'beef'].includes(value)))
+    const needsOil = !/\bno (?:added )?(?:oil|fat|butter)\b/.test(clause)
+      && (eggCooking || /\bfried\b/.test(clause) && (isFish || match.families.some(value => ['chicken', 'turkey', 'veal', 'pork', 'beef'].includes(value))))
     const sameUnits = options.length > 0 && options.every(item => JSON.stringify(item.units) === JSON.stringify(options[0].units))
+    const grams = quantity(clause, food || (sameUnits ? options[0] : undefined))
+    const measureName = clause.match(/\b(tablespoons?|teaspoons?|tbsp|tsp|slices?|pieces?)\b/)?.[0]
     rows.push({
-      label: match.phrase, family, food, options, grams: quantity(clause, food || (sameUnits ? options[0] : undefined)),
+      label: match.phrase, family, food, options, grams, hasQuantity: /\d/.test(clause),
+      quantityNote: grams && !hasMass ? `Estimated ${clause.match(/\d+(?:\.\d+)?/)[0]} ${measureName ? `${measureName} of ` : ''}${match.phrase}: ${grams} g. Adjust if your portion differs.` : '',
       isFish, weightKind: isFish ? /\bwhole\b/.test(clause) ? 'whole' : /\b(fillets?|edible)\b/.test(clause) ? 'edible' : '' : 'edible',
       yieldPercent: '50', needsOil, oilGrams: needsOil ? '' : '0', cookingFat: foods.find(item => item.id === 'sunflower'),
       issue: food ? '' : 'Confirm the food type and raw/cooked weight.',
     })
     const unknown = meaningful(clause.replace(phrasePattern(match.phrase), ''))
     if (unknown) {
-      rows[rows.length - 1].grams = ''
+      if (!linkedQuantity(clause, match)) {
+        rows[rows.length - 1].grams = ''
+        rows[rows.length - 1].quantityNote = ''
+      }
       rows.push({
       label: unknown, food: null, family: '', options: [], grams: '',
       weightKind: 'edible', yieldPercent: '50', needsOil: false, oilGrams: '0', issue: 'This part did not match a food.',
@@ -154,15 +205,43 @@ export function ingredientRow(ingredient, foods) {
 
 export function reviewRecipe(match, text, foods) {
   const normalized = normalizeSpeech(text)
-  const remaining = normalized.slice(0, match.index) + ' ' + normalized.slice(match.index + match.phrase.length)
+  let remaining = (normalized.slice(0, match.index) + ' ' + normalized.slice(match.index + match.phrase.length))
+    .replace(/\b(?:all the other stuff|all the usual ingredients|all the usual sides|the usual ingredients|the usual sides)\b/g, '')
+  const meal = portionMeal(match.meal, match.multiplier)
+  if (meal.type === 'quick') {
+    const parsed = parseFoods(remaining, foods)
+    return { name: meal.name, quick: meal, rows: parsed.filter(row => !row.quantityOnly), quantityNeedsReview: parsed.some(row => row.quantityOnly) && !match.amountHandled }
+  }
+  const spokenFoods = remaining
+  const omittedFamilies = new Set()
+  if (/\b(?:no|without) (?:added )?(?:oil|fat)\b/.test(normalized)) {
+    omittedFamilies.add('oil')
+    omittedFamilies.add('sunflower')
+  }
+  if (/\b(?:no|without) (?:added )?fat\b/.test(normalized)) omittedFamilies.add('butter')
+  for (const food of foods) {
+    for (const phrase of [food.name, ...food.aliases].map(normalizeSpeech)) {
+      const omission = new RegExp(`\\b(?:no|without)\\s+(?:(?:added|any|the)\\s+)?${escape(phrase)}\\b`, 'g')
+      if (omission.test(spokenFoods)) omittedFamilies.add(food.family)
+      remaining = remaining.replace(omission, ' ')
+    }
+  }
+  remaining = remaining.replace(/\b(?:no|without) (?:added )?(?:oil|fat)\b/g, '')
   const parsed = parseFoods(remaining, foods)
   const extras = parsed.filter(row => !row.quantityOnly)
-  const meal = portionMeal(match.meal, match.multiplier)
-  if (meal.type === 'quick') return { name: meal.name, quick: meal, rows: extras, quantityNeedsReview: parsed.some(row => row.quantityOnly) && !match.amountHandled }
   const rows = meal.ingredients.filter(ingredient => ingredient.grams > 0).map(ingredient => ingredientRow(ingredient, foods))
+    .filter(row => !omittedFamilies.has(row.family))
   for (const extra of extras) {
     const indices = rows.map((row, index) => row.family === extra.family ? index : -1).filter(index => index >= 0)
-    if (extra.family && indices.length === 1) rows[indices[0]] = extra
+    if (extra.family && indices.length === 1) {
+      const original = rows[indices[0]]
+      const useSnapshot = extra.food?.id === original.food.id || !extra.food && extra.options.some(food => food.id === original.food.id)
+      rows[indices[0]] = {
+        ...extra,
+        ...(useSnapshot ? { food: original.food, yieldPercent: original.yieldPercent, issue: extra.grams || !extra.hasQuantity ? '' : extra.issue } : {}),
+        ...(!extra.hasQuantity && useSnapshot ? { grams: original.grams } : {}),
+      }
+    }
     else rows.push(extra)
   }
   return { name: meal.name, sourceId: meal.id, tag: meal.tag, note: meal.note, rows, quantityNeedsReview: parsed.some(row => row.quantityOnly) && !match.amountHandled }
